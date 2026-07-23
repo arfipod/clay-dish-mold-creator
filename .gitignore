@@ -1,0 +1,9 @@
+.DS_Store
+Thumbs.db
+node_modules/
+coverage/
+*.log
+*.stl
+*.3mf
+*.zip
+*.clay-mold.json

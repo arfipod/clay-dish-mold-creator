@@ -1,13 +1,11 @@
 import {
-  DEFAULT_STATE,
   MATERIAL_PRESETS,
   PRESETS,
   QUALITY_LEVELS,
   applyPreset,
   createInitialState,
-  deepClone,
-  deepMerge,
   deriveDimensions,
+  migrateState,
   validateState,
 } from './state.js';
 import { generateMoldModel } from './geometry/molds.js';
@@ -171,32 +169,50 @@ app.innerHTML = `
           </div>
         </details>
 
-        <details class="control-section">
+        <details class="control-section" open>
           <summary>5 · Sellos de letras</summary>
           <div class="section-body">
-            <p class="section-help">La letra se rasteriza en el navegador y se convierte en relieve imprimible. Puedes usar una fuente instalada o cargar tu propio TTF/OTF.</p>
+            <p class="section-help">La cara se calcula después de recortar el glifo. El modo predeterminado apoya el mango en la cama y evita voladizos entre mango y cara.</p>
             <div class="field-grid">
               <div class="field"><label>Texto del sello</label><input type="text" maxlength="8" data-path="stamp.text" /></div>
               <div class="field"><label>Modo de fuente</label><select data-path="stamp.fontMode"><option value="system">Fuente del sistema</option><option value="geometric">Geométrica 5×7</option></select></div>
               <div class="field full" data-visible-if="stamp.fontMode=system"><label>Familia tipográfica</label><input type="text" list="font-families" data-path="stamp.fontFamily" /><datalist id="font-families"><option value="Arial Black"><option value="Impact"><option value="Georgia"><option value="Trebuchet MS"><option value="Verdana"><option value="Courier New"><option value="Times New Roman"></datalist></div>
               <div class="field full" data-visible-if="stamp.fontMode=system"><label class="file-button btn">Cargar TTF / OTF<input id="font-file" type="file" accept=".ttf,.otf,font/ttf,font/otf" /></label><div id="font-status" class="computed-box" style="margin-top:8px">Usando una fuente disponible en el navegador.</div></div>
-              <div class="field full"><label class="check-line"><input type="checkbox" data-path="stamp.mirror" /> Invertir para que la impresión quede legible</label></div>
-              <div class="field"><label>Cara X <span class="unit">mm</span></label><input type="number" min="3" step="0.25" data-path="stamp.faceWidth" /></div>
-              <div class="field"><label>Cara Y <span class="unit">mm</span></label><input type="number" min="3" step="0.25" data-path="stamp.faceDepth" /></div>
-              <div class="field"><label>Espesor de cara <span class="unit">mm</span></label><input type="number" min="0.8" step="0.1" data-path="stamp.faceThickness" /></div>
-              <div class="field"><label>Radio de cara <span class="unit">mm</span></label><input type="number" min="0" step="0.1" data-path="stamp.faceCornerRadius" /></div>
-              <div class="field"><label>Mango X <span class="unit">mm</span></label><input type="number" min="1" step="0.25" data-path="stamp.handleWidth" /></div>
-              <div class="field"><label>Mango Y <span class="unit">mm</span></label><input type="number" min="1" step="0.25" data-path="stamp.handleDepth" /></div>
-              <div class="field"><label>Altura del mango <span class="unit">mm</span></label><input type="number" min="2" step="0.5" data-path="stamp.handleHeight" /></div>
-              <div class="field"><label>Radio del mango <span class="unit">mm</span></label><input type="number" min="0" step="0.1" data-path="stamp.handleCornerRadius" /></div>
               <div class="field"><label>Alto de letra <span class="unit">mm</span></label><input type="number" min="1" step="0.1" data-path="stamp.letterSize" /></div>
+              <div class="field"><label>Tamaño de cara</label><select data-path="stamp.sizingMode"><option value="auto">Automático</option><option value="manual">Manual</option></select></div>
+              <div class="field" data-visible-if="stamp.sizingMode=auto"><label>Margen horizontal <span class="unit">mm</span></label><input type="number" min="0" step="0.1" data-path="stamp.marginX" /></div>
+              <div class="field" data-visible-if="stamp.sizingMode=auto"><label>Margen vertical <span class="unit">mm</span></label><input type="number" min="0" step="0.1" data-path="stamp.marginY" /></div>
+              <div class="field"><label>Tipo de mango</label><select data-path="stamp.handleSizingMode"><option value="matchFace">Igualar a la cara</option><option value="tapered">Troncopiramidal</option><option value="manual">Manual heredado</option></select></div>
+              <div class="field"><label>Altura del mango <span class="unit">mm</span></label><input type="number" min="2" step="0.5" data-path="stamp.handleHeight" /></div>
+              <div class="field"><label>Orientación</label><select data-path="stamp.printOrientation"><option value="handleDown">Mango abajo</option><option value="glyphDown">Glifo abajo (heredada)</option></select></div>
               <div class="field"><label>Relieve <span class="unit">mm</span></label><input type="number" min="0.2" step="0.1" data-path="stamp.relief" /></div>
-              <div class="field"><label>Empotramiento <span class="unit">mm</span></label><input type="number" min="0" step="0.02" data-path="stamp.embed" /></div>
-              <div class="field"><label>Resolución raster</label><input type="number" min="24" max="160" step="4" data-path="stamp.rasterResolution" /></div>
-              <div class="field"><label>Umbral de píxel</label><input type="number" min="1" max="254" step="1" data-path="stamp.threshold" /></div>
+              <div class="field full"><label class="check-line"><input type="checkbox" data-path="stamp.mirror" /> Invertir una vez para que la marca en arcilla quede legible</label></div>
               <div class="field full"><label>Caracteres del juego</label><textarea data-path="stamp.alphabet"></textarea></div>
               <div class="field full"><label class="check-line"><input type="checkbox" data-path="view.showStamp" /> Mostrar sello seleccionado en el visor</label></div>
             </div>
+            <div id="stamp-support-status" class="stamp-status" style="margin-top:10px"></div>
+            <div id="stamp-metrics" class="stamp-metrics" aria-live="polite"></div>
+            <details class="advanced-controls">
+              <summary>Controles avanzados</summary>
+              <div class="field-grid">
+                <div class="field" data-visible-if="stamp.sizingMode=manual"><label>Cara manual X <span class="unit">mm</span></label><input type="number" min="3" step="0.25" data-path="stamp.faceWidth" /></div>
+                <div class="field" data-visible-if="stamp.sizingMode=manual"><label>Cara manual Y <span class="unit">mm</span></label><input type="number" min="3" step="0.25" data-path="stamp.faceDepth" /></div>
+                <div class="field" data-visible-if="stamp.handleSizingMode=manual"><label>Mango manual X <span class="unit">mm</span></label><input type="number" min="1" step="0.25" data-path="stamp.handleWidth" /></div>
+                <div class="field" data-visible-if="stamp.handleSizingMode=manual"><label>Mango manual Y <span class="unit">mm</span></label><input type="number" min="1" step="0.25" data-path="stamp.handleDepth" /></div>
+                <div class="field"><label>Mínimo de cara X <span class="unit">mm</span></label><input type="number" min="1" step="0.25" data-path="stamp.minFaceWidth" /></div>
+                <div class="field"><label>Mínimo de cara Y <span class="unit">mm</span></label><input type="number" min="1" step="0.25" data-path="stamp.minFaceDepth" /></div>
+                <div class="field" data-visible-if="stamp.handleSizingMode=tapered"><label>Agarre X <span class="unit">mm</span></label><input type="number" min="1" step="0.25" data-path="stamp.gripWidth" /></div>
+                <div class="field" data-visible-if="stamp.handleSizingMode=tapered"><label>Agarre Y <span class="unit">mm</span></label><input type="number" min="1" step="0.25" data-path="stamp.gripDepth" /></div>
+                <div class="field" data-visible-if="stamp.handleSizingMode=tapered"><label>Ángulo máximo <span class="unit">°</span></label><input type="number" min="1" max="89" step="1" data-path="stamp.maxOverhangAngle" /></div>
+                <div class="field"><label>Espesor de cara <span class="unit">mm</span></label><input type="number" min="0.8" step="0.1" data-path="stamp.faceThickness" /></div>
+                <div class="field"><label>Radio de cara <span class="unit">mm</span></label><input type="number" min="0" step="0.1" data-path="stamp.faceCornerRadius" /></div>
+                <div class="field"><label>Radio del mango <span class="unit">mm</span></label><input type="number" min="0" step="0.1" data-path="stamp.handleCornerRadius" /></div>
+                <div class="field"><label>Empotramiento <span class="unit">mm</span></label><input type="number" min="0" step="0.02" data-path="stamp.embed" /></div>
+                <div class="field"><label>Resolución raster</label><input type="number" min="24" max="160" step="4" data-path="stamp.rasterResolution" /></div>
+                <div class="field"><label>Umbral de píxel</label><input type="number" min="1" max="254" step="1" data-path="stamp.threshold" /></div>
+                <div class="field full"><label class="check-line"><input type="checkbox" data-path="stamp.pixelMerge" /> Unir contactos diagonales de píxeles</label></div>
+              </div>
+            </details>
           </div>
         </details>
 
@@ -283,7 +299,7 @@ function loadStoredState() {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (!stored) return createInitialState();
-    return deepMerge(deepClone(DEFAULT_STATE), JSON.parse(stored));
+    return migrateState(JSON.parse(stored));
   } catch {
     return createInitialState();
   }
@@ -425,6 +441,29 @@ function updateMetrics() {
   document.querySelector('#thread-result').innerHTML = state.knob.mode === 'threaded'
     ? `Diámetro nominal: <strong>${thread.diameter.toFixed(2)} mm</strong> · Paso: ${thread.pitch.toFixed(2)} mm · Profundidad: ${thread.depth.toFixed(2)} mm · Holgura radial: ${thread.clearance.toFixed(2)} mm.<br>Longitud solicitada: ${requestedLength.toFixed(2)} mm · Longitud efectiva: <strong>${effectiveLength.toFixed(2)} mm</strong> · Sentido: ${handedness}.<br>Espesor bajo el alojamiento: <strong>${model.assembly.socketFloor.toFixed(2)} mm</strong> (mínimo configurado: ${model.assembly.minSocketFloor.toFixed(2)} mm).${lengthLimited ? `<br><strong>Longitud limitada:</strong> se redujo para conservar el fondo mínimo; valor final ${effectiveLength.toFixed(2)} mm.` : ''}${inspectionVisibility}`
     : 'Activa el pomo desmontable para generar rosca macho y alojamiento hembra.';
+  const stampMetrics = stampPart?.stampGeometry;
+  if (stampMetrics) {
+    const orientation = stampMetrics.printOrientation === 'handleDown' ? 'Mango abajo' : 'Glifo abajo';
+    const metricItems = [
+      ['Glifo efectivo', `${stampMetrics.glyphWidth.toFixed(2)} × ${stampMetrics.glyphDepth.toFixed(2)} mm`],
+      ['Cara efectiva', `${stampMetrics.faceWidth.toFixed(2)} × ${stampMetrics.faceDepth.toFixed(2)} mm`],
+      ['Unión del mango', `${stampMetrics.joinWidth.toFixed(2)} × ${stampMetrics.joinDepth.toFixed(2)} mm`],
+      ['Agarre en cama', `${stampMetrics.gripWidth.toFixed(2)} × ${stampMetrics.gripDepth.toFixed(2)} mm`],
+      ['Ángulo real máximo', `${stampMetrics.actualOverhangAngle.toFixed(1)}°`],
+      ['Transición', `${stampMetrics.transitionHeight.toFixed(2)} mm`],
+      ['Altura total', `${stampMetrics.totalHeight.toFixed(2)} mm`],
+      ['Volumen aproximado', `${(stampMetrics.volumeMm3 / 1000).toFixed(2)} cm³`],
+      ['Orientación', orientation],
+    ];
+    document.querySelector('#stamp-metrics').innerHTML = metricItems
+      .map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`)
+      .join('');
+    const status = document.querySelector('#stamp-support-status');
+    status.className = `stamp-status ${stampMetrics.supportless ? 'ok-box' : 'warning-box'}`;
+    status.innerHTML = stampMetrics.supportless
+      ? '<strong>Preparado para imprimir sin soportes</strong><br>La unión no deja un voladizo oculto.'
+      : `<strong>Revisa el soporte de la cara</strong><br>${escapeHtml(stampPart.warnings[0] || 'La configuración manual crea un escalón exterior.')}`;
+  }
   drawProfileChart(document.querySelector('#profile-chart'), state);
 }
 
@@ -459,7 +498,7 @@ async function regenerate() {
     if (currentId !== generationId) return;
     model = nextModel;
     stampPart = nextStamp;
-    updateValidation([], nextModel.warnings);
+    updateValidation([], [...new Set([...validation.warnings, ...nextModel.warnings, ...nextStamp.warnings])]);
     updateExportSelect();
     updateMetrics();
     await viewer.render(model, state, stampPart);
@@ -544,7 +583,7 @@ document.querySelector('#import-design').addEventListener('change', async (event
   if (!file) return;
   try {
     const parsed = JSON.parse(await file.text());
-    state = deepMerge(deepClone(DEFAULT_STATE), parsed);
+    state = migrateState(parsed);
     syncInputs();
     scheduleGeneration(10);
     showToast(`Diseño abierto: ${file.name}`);

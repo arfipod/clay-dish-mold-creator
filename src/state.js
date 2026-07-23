@@ -1,4 +1,4 @@
-export const APP_STATE_VERSION = 1;
+export const APP_STATE_VERSION = 2;
 
 export const QUALITY_LEVELS = {
   draft: { angles: 64, curveLayers: 10, rimLayers: 3, threadStepsPerTurn: 10, glyphPixels: 28, label: 'Borrador' },
@@ -112,14 +112,24 @@ export const DEFAULT_STATE = {
     fontFamily: 'Arial Black',
     customFontName: '',
     mirror: true,
+    sizingMode: 'auto',
+    marginX: 0.8,
+    marginY: 0.8,
+    minFaceWidth: 5,
+    minFaceDepth: 7,
     faceWidth: 9,
     faceDepth: 9,
     faceThickness: 2,
     faceCornerRadius: 1,
+    handleSizingMode: 'matchFace',
     handleWidth: 5,
     handleDepth: 5,
     handleHeight: 20,
     handleCornerRadius: 0.8,
+    gripWidth: 5,
+    gripDepth: 5,
+    maxOverhangAngle: 45,
+    printOrientation: 'handleDown',
     letterSize: 6,
     relief: 2,
     rasterResolution: 48,
@@ -170,6 +180,25 @@ export function deepMerge(target, source) {
 
 export function createInitialState() {
   return deepMerge(deepClone(DEFAULT_STATE), PRESETS.sketch110.patch);
+}
+
+export function migrateState(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new Error('El archivo no contiene un diseño válido.');
+  }
+  const source = deepClone(input);
+  const version = Number.isFinite(Number(source.version)) ? Number(source.version) : 1;
+  if (version > APP_STATE_VERSION) {
+    throw new Error(`El diseño usa la versión ${version}, más reciente que la versión compatible ${APP_STATE_VERSION}.`);
+  }
+  if (version < 2) {
+    source.stamp = source.stamp && typeof source.stamp === 'object' ? source.stamp : {};
+    if (!('sizingMode' in source.stamp)) source.stamp.sizingMode = 'manual';
+    if (!('handleSizingMode' in source.stamp)) source.stamp.handleSizingMode = 'manual';
+    if (!('printOrientation' in source.stamp)) source.stamp.printOrientation = 'glyphDown';
+  }
+  source.version = APP_STATE_VERSION;
+  return deepMerge(deepClone(DEFAULT_STATE), source);
 }
 
 export function applyPreset(currentState, presetId) {
@@ -271,8 +300,15 @@ export function validateState(state) {
     if (Math.min(state.knob.width, state.knob.depth) <= thread.diameter + 2) warnings.push('El pomo deja poco material alrededor de la rosca.');
   }
   if (state.material.density <= 0) errors.push('La densidad debe ser mayor que 0 g/cm³.');
-  if (state.stamp.handleWidth >= state.stamp.faceWidth || state.stamp.handleDepth >= state.stamp.faceDepth) {
-    warnings.push('El mango del sello conviene que sea menor que la cara de estampado.');
+  if (!['auto', 'manual'].includes(state.stamp.sizingMode)) errors.push('El tamaño del sello debe ser automático o manual.');
+  if (!['matchFace', 'tapered', 'manual'].includes(state.stamp.handleSizingMode)) errors.push('Selecciona un tipo de mango válido.');
+  if (!['handleDown', 'glyphDown'].includes(state.stamp.printOrientation)) errors.push('Selecciona una orientación de impresión válida.');
+  if (state.stamp.marginX < 0 || state.stamp.marginY < 0) errors.push('Los márgenes del sello no pueden ser negativos.');
+  if (state.stamp.minFaceWidth <= 0 || state.stamp.minFaceDepth <= 0) errors.push('Los mínimos de la cara deben ser positivos.');
+  if (state.stamp.maxOverhangAngle <= 0 || state.stamp.maxOverhangAngle >= 90) errors.push('El ángulo máximo debe estar entre 0° y 90°.');
+  if (state.stamp.handleSizingMode === 'manual' && state.stamp.printOrientation === 'handleDown'
+    && (state.stamp.handleWidth < state.stamp.faceWidth || state.stamp.handleDepth < state.stamp.faceDepth)) {
+    warnings.push('El mango manual puede dejar un escalón bajo la cara en orientación “mango abajo”.');
   }
   return { errors, warnings, dimensions };
 }

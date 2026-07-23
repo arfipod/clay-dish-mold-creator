@@ -31,6 +31,30 @@ A smoothstep ramp reduces the relief at the beginning and end of the thread. The
 
 ## Stamps
 
-The text is converted into a binary grid. Each active cell is extruded and walls are generated only at the outer boundary. The caps share vertices, producing a closed mesh. Ambiguous diagonal contacts are joined with a one-pixel bridge to avoid non-manifold edges.
+`resolveStampGeometry` is the single calculation layer used by the individual stamp, full set, viewer and exporters. It performs these operations in order:
 
-The relief spans from `-relief` to `+embedding`; on export the whole part is shifted to Z=0 so the typographic face rests on the tray.
+1. rasterize a system/session font or create the fixed 5×7 grid;
+2. crop empty rows and columns and report empty or unsupported characters;
+3. scale the cropped grid from its height while preserving aspect ratio;
+4. derive the effective face from glyph bounds, margins and configured minimums, or retain the exact manual dimensions;
+5. clamp corner radii to the resulting section;
+6. derive the handle-to-face junction, bed grip, transition height and real overhang angle;
+7. construct the geometry in the requested print orientation.
+
+Automatic sizing does not shrink text to an old fixed face. Multi-character text therefore expands the face, and each character in a generated set is resolved independently. Tray placement uses the final mesh bounds, not a nominal character cell.
+
+In `matchFace`, the whole handle section matches the face and no face shelf overhangs it. In `tapered`, the handle grows continuously from `gripWidth × gripDepth` to the face. With an angle measured from the vertical:
+
+```text
+transition height =
+  max((joinWidth - gripWidth) / 2, (joinDepth - gripDepth) / 2)
+  / tan(maxOverhangAngle)
+```
+
+If the requested handle height is insufficient, the effective handle height is extended to the safe transition height and a warning is returned. Manual mode preserves the old sections and warns when `handleDown` would create a shelf.
+
+The canonical `handleDown` mesh starts with the grip at Z=0, continues through the handle and face, and places the relief on top. `glyphDown` reflects this already-resolved solid in Z for legacy designs. Horizontal mirroring is applied only once to the glyph grid and is independent of print orientation.
+
+Each active grid cell is extruded and walls are generated only at the outer boundary. Caps share vertices, producing a closed mesh. When `pixelMerge` is active, ambiguous diagonal contacts receive a one-pixel bridge to avoid non-manifold edges.
+
+State version 2 defaults new designs to automatic sizing, `matchFace` and `handleDown`. The v1 migration selects manual face and handle sizing plus `glyphDown`, while retaining the four legacy dimensions and all typographic parameters.

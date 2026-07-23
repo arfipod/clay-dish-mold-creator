@@ -4,6 +4,8 @@ import {
   computeMeshBounds,
   computeMeshSurfaceArea,
   computeMeshVolume,
+  computeSignedMeshVolume,
+  countMeshOrientationIssues,
 } from '../mesh.js';
 import { QUALITY_LEVELS, deriveDimensions, validateState } from '../state.js';
 import { createDishContours, createKnobContour } from './outlines.js';
@@ -12,7 +14,16 @@ import { plateSurfaceZ, smoothstep01 } from './profile.js';
 const TAU = Math.PI * 2;
 const EPS = 1e-6;
 
-function addDishSurface(builder, contours, state, quality, side, zBase, orientation) {
+function addDishSurface(
+  builder,
+  contours,
+  state,
+  quality,
+  side,
+  zBase,
+  orientation,
+  consistentWinding = false,
+) {
   const curveWidth = contours.dimensions.curve;
   const rimWidth = contours.dimensions.rim;
   const centralDistance = curveWidth + rimWidth;
@@ -26,7 +37,8 @@ function addDishSurface(builder, contours, state, quality, side, zBase, orientat
     const distanceFromOuter = rimWidth + curveWidth * (1 - t);
     const z = zBase + plateSurfaceZ(state, t, distanceFromOuter, side);
     const ring = builder.addRing(points, z);
-    builder.connectRings(previousRing, ring, orientation);
+    if (consistentWinding && orientation === 'down') builder.connectRings(ring, previousRing);
+    else builder.connectRings(previousRing, ring, consistentWinding ? null : orientation);
     previousPoints = points;
     previousRing = ring;
   }
@@ -38,7 +50,8 @@ function addDishSurface(builder, contours, state, quality, side, zBase, orientat
       const distanceFromOuter = rimWidth * (1 - t);
       const z = zBase + plateSurfaceZ(state, 1, distanceFromOuter, side);
       const ring = builder.addRing(points, z);
-      builder.connectRings(previousRing, ring, orientation);
+      if (consistentWinding && orientation === 'down') builder.connectRings(ring, previousRing);
+      else builder.connectRings(previousRing, ring, consistentWinding ? null : orientation);
       previousPoints = points;
       previousRing = ring;
     }
@@ -53,11 +66,26 @@ function connectFlange(builder, innerRing, outerPoints, z, orientation) {
   return outerRing;
 }
 
-function addBottomFillet(builder, outerPoints, topRing, topZ, bottomZ, radius, quality, warnings) {
-  const usableRadius = clamp(radius, 0, Math.max(0, topZ - bottomZ - 0.2));
+function addBottomFillet(
+  builder,
+  outerPoints,
+  topRing,
+  topZ,
+  bottomZ,
+  radius,
+  quality,
+  warnings,
+  consistentWinding = false,
+) {
+  const maxRadius = Math.max(0, topZ - bottomZ - 0.2);
+  const usableRadius = clamp(radius, 0, maxRadius);
+  if (radius > usableRadius + EPS) {
+    warnings.push(`El radio exterior inferior se limitó a ${usableRadius.toFixed(2)} mm por la altura disponible.`);
+  }
   if (usableRadius <= EPS) {
     const bottomRing = builder.addRing(outerPoints, bottomZ);
-    builder.connectRings(bottomRing, topRing, 'radialOut');
+    if (consistentWinding) builder.connectRings(topRing, bottomRing);
+    else builder.connectRings(bottomRing, topRing, 'radialOut');
     builder.capRing(outerPoints, bottomRing, 'down');
     return;
   }
@@ -78,24 +106,44 @@ function addBottomFillet(builder, outerPoints, topRing, topZ, bottomZ, radius, q
       firstRing = ring;
       firstPoints = points;
     }
-    if (previousRing) builder.connectRings(previousRing, ring, 'radialOut');
+    if (previousRing) {
+      if (consistentWinding) builder.connectRings(ring, previousRing);
+      else builder.connectRings(previousRing, ring, 'radialOut');
+    }
     previousRing = ring;
   }
-  builder.connectRings(previousRing, topRing, 'radialOut');
+  if (consistentWinding) builder.connectRings(topRing, previousRing);
+  else builder.connectRings(previousRing, topRing, 'radialOut');
   builder.capRing(firstPoints, firstRing, 'down');
 }
 
-function addTopFillet(builder, outerPoints, bottomRing, bottomZ, topZ, radius, quality, warnings) {
-  const usableRadius = clamp(radius, 0, Math.max(0, topZ - bottomZ - 0.2));
+function addTopFillet(
+  builder,
+  outerPoints,
+  bottomRing,
+  bottomZ,
+  topZ,
+  radius,
+  quality,
+  warnings,
+  consistentWinding = false,
+) {
+  const maxRadius = Math.max(0, topZ - bottomZ - 0.2);
+  const usableRadius = clamp(radius, 0, maxRadius);
+  if (radius > usableRadius + EPS) {
+    warnings.push(`El radio exterior superior se limitó a ${usableRadius.toFixed(2)} mm por la altura disponible.`);
+  }
   if (usableRadius <= EPS) {
     const topRing = builder.addRing(outerPoints, topZ);
-    builder.connectRings(bottomRing, topRing, 'radialOut');
+    if (consistentWinding) builder.connectRings(topRing, bottomRing);
+    else builder.connectRings(bottomRing, topRing, 'radialOut');
     return { topRing, topPoints: outerPoints };
   }
 
   const sideTopZ = topZ - usableRadius;
   const sideTopRing = builder.addRing(outerPoints, sideTopZ);
-  builder.connectRings(bottomRing, sideTopRing, 'radialOut');
+  if (consistentWinding) builder.connectRings(sideTopRing, bottomRing);
+  else builder.connectRings(bottomRing, sideTopRing, 'radialOut');
   const layers = Math.max(3, Math.ceil(quality.rimLayers / 2));
   let previousRing = sideTopRing;
   let topPoints = outerPoints;
@@ -106,7 +154,8 @@ function addTopFillet(builder, outerPoints, bottomRing, bottomZ, topZ, radius, q
     const offset = inset > EPS ? offsetPolygon(outerPoints, inset) : { points: outerPoints };
     if (offset.warning && layer === layers) warnings.push(`Redondeo superior: ${offset.warning}`);
     const ring = builder.addRing(offset.points, z);
-    builder.connectRings(previousRing, ring, 'radialOut');
+    if (consistentWinding) builder.connectRings(ring, previousRing);
+    else builder.connectRings(previousRing, ring, 'radialOut');
     previousRing = ring;
     topPoints = offset.points;
   }
@@ -165,16 +214,89 @@ function addThreadWall(builder, thread, zBottom, zTop, quality, female, openingR
 
 function createPlateMesh(state, contours, quality, zBase) {
   const builder = new MeshBuilder('plato-arcilla');
-  const bottom = addDishSurface(builder, contours, state, quality, 'bottom', zBase, 'down');
-  const top = addDishSurface(builder, contours, state, quality, 'top', zBase, 'up');
-  builder.connectRings(bottom.outerRing, top.outerRing, 'radialOut');
+  const consistentWinding = Boolean(contours.edgeSystem && state.shape.type === 'custom');
+  const bottom = addDishSurface(
+    builder,
+    contours,
+    state,
+    quality,
+    'bottom',
+    zBase,
+    'down',
+    consistentWinding,
+  );
+  const top = addDishSurface(
+    builder,
+    contours,
+    state,
+    quality,
+    'top',
+    zBase,
+    'up',
+    consistentWinding,
+  );
+  if (consistentWinding) builder.connectRings(top.outerRing, bottom.outerRing);
+  else builder.connectRings(bottom.outerRing, top.outerRing, 'radialOut');
   return builder.build({ part: 'dish', color: '#b66d43' });
+}
+
+function addLowerPerimeter(builder, top, contours, state, quality, warnings) {
+  const perimeter = contours.edgeSystem;
+  const effective = perimeter.effective;
+  const lowerZ = effective.lowerSurfaceZ;
+  const contactZ = effective.contactZ;
+  const wallInnerBase = builder.addRing(perimeter.wallInner, lowerZ);
+  builder.connectRings(top.outerRing, wallInnerBase);
+  const wallInnerTop = builder.addRing(perimeter.wallInner, contactZ);
+  builder.connectRings(wallInnerBase, wallInnerTop);
+  const wallOuterTop = builder.addRing(perimeter.wallOuter, contactZ);
+  builder.connectRings(wallInnerTop, wallOuterTop);
+  const wallOuterBase = builder.addRing(perimeter.wallOuter, lowerZ);
+  builder.connectRings(wallOuterTop, wallOuterBase);
+
+  let bodyOuterRing = wallOuterBase;
+  if (perimeter.distances.bodyOuter > perimeter.distances.wallOuter + EPS) {
+    bodyOuterRing = builder.addRing(perimeter.bodyOuter, lowerZ);
+    builder.connectRings(wallOuterBase, bodyOuterRing);
+  }
+  addBottomFillet(
+    builder,
+    perimeter.bodyOuter,
+    bodyOuterRing,
+    lowerZ,
+    0,
+    state.molds.outerEdgeRadius,
+    quality,
+    warnings,
+    true,
+  );
 }
 
 function createLowerMesh(state, contours, quality, warnings) {
   const builder = new MeshBuilder('molde-inferior');
-  const top = addDishSurface(builder, contours, state, quality, 'bottom', state.molds.lowerBase, 'up');
+  const top = addDishSurface(
+    builder,
+    contours,
+    state,
+    quality,
+    'bottom',
+    state.molds.lowerBase,
+    'up',
+    Boolean(contours.edgeSystem && state.shape.type === 'custom'),
+  );
   const outerTopZ = state.molds.lowerBase + plateSurfaceZ(state, 1, 0, 'bottom');
+  if (contours.edgeSystem) {
+    addLowerPerimeter(builder, top, contours, state, quality, warnings);
+    return builder.build({
+      part: 'lower',
+      color: '#d6d3cb',
+      edgeSystem: {
+        role: 'guide-wall',
+        wallHeight: contours.edgeSystem.effective.wallHeight,
+        contactZ: contours.edgeSystem.effective.contactZ,
+      },
+    });
+  }
   const topOuterRing = state.molds.outerMargin > EPS
     ? connectFlange(builder, top.outerRing, contours.moldOuter, outerTopZ, 'up')
     : top.outerRing;
@@ -191,23 +313,61 @@ function createLowerMesh(state, contours, quality, warnings) {
   return builder.build({ part: 'lower', color: '#d6d3cb' });
 }
 
+function addUpperPerimeter(builder, bottom, contours) {
+  const perimeter = contours.edgeSystem;
+  const effective = perimeter.effective;
+  const tipInnerRing = builder.addRing(perimeter.nominal, effective.cutterTipZ);
+  builder.connectRings(tipInnerRing, bottom.outerRing);
+  const tipOuterRing = builder.addRing(perimeter.cutterTipOuter, effective.cutterTipZ);
+  builder.connectRings(tipOuterRing, tipInnerRing);
+
+  const bevelTopZ = effective.cutterTipZ + effective.cutterBevelHeight;
+  let rootOuterRing = builder.addRing(perimeter.cutterRootOuter, bevelTopZ);
+  builder.connectRings(rootOuterRing, tipOuterRing);
+  if (effective.contactZ > bevelTopZ + EPS) {
+    const rootAtContact = builder.addRing(perimeter.cutterRootOuter, effective.contactZ);
+    builder.connectRings(rootAtContact, rootOuterRing);
+    rootOuterRing = rootAtContact;
+  }
+
+  const bodyBottomRing = builder.addRing(perimeter.bodyOuter, effective.contactZ);
+  builder.connectRings(bodyBottomRing, rootOuterRing);
+  return bodyBottomRing;
+}
+
 function createUpperMeshes(state, contours, quality, warnings) {
   const builder = new MeshBuilder('molde-superior');
-  const bottom = addDishSurface(builder, contours, state, quality, 'top', state.molds.lowerBase, 'down');
+  const consistentWinding = Boolean(contours.edgeSystem && state.shape.type === 'custom');
+  const bottom = addDishSurface(
+    builder,
+    contours,
+    state,
+    quality,
+    'top',
+    state.molds.lowerBase,
+    'down',
+    consistentWinding,
+  );
   const bottomOuterZ = state.molds.lowerBase + plateSurfaceZ(state, 1, 0, 'top');
-  const bodyBottomRing = state.molds.outerMargin > EPS
-    ? connectFlange(builder, bottom.outerRing, contours.moldOuter, bottomOuterZ, 'down')
-    : bottom.outerRing;
+  const bodyBottomRing = contours.edgeSystem
+    ? addUpperPerimeter(builder, bottom, contours)
+    : state.molds.outerMargin > EPS
+      ? connectFlange(builder, bottom.outerRing, contours.moldOuter, bottomOuterZ, 'down')
+      : bottom.outerRing;
+  const bodyBottomZ = contours.edgeSystem
+    ? contours.edgeSystem.effective.contactZ
+    : bottomOuterZ;
   const topZ = state.molds.lowerBase + state.profile.rise + state.profile.clayThickness + state.molds.upperRoof;
   const top = addTopFillet(
     builder,
     contours.moldOuter,
     bodyBottomRing,
-    bottomOuterZ,
+    bodyBottomZ,
     topZ,
     state.molds.outerEdgeRadius,
     quality,
     warnings,
+    consistentWinding,
   );
 
   let actualThreadLength = state.knob.thread.length;
@@ -248,7 +408,20 @@ function createUpperMeshes(state, contours, quality, warnings) {
   }
 
   return {
-    upper: builder.build({ part: 'upper', color: '#8faeb6' }),
+    upper: builder.build({
+      part: 'upper',
+      color: '#8faeb6',
+      ...(contours.edgeSystem
+        ? {
+          edgeSystem: {
+            role: 'cutter-and-stop-shoulder',
+            cutterDepth: contours.edgeSystem.effective.cutterDepth,
+            cutterTipZ: contours.edgeSystem.effective.cutterTipZ,
+            contactZ: contours.edgeSystem.effective.contactZ,
+          },
+        }
+        : {}),
+    }),
     knob: knobMesh,
     topZ,
     actualThreadLength,
@@ -273,15 +446,35 @@ function createThreadedKnobMesh(state, quality, actualThreadLength) {
   return builder.build({ part: 'knob', color: '#667f85' });
 }
 
+function validateCustomPerimeterMesh(mesh, label) {
+  const orientation = countMeshOrientationIssues(mesh);
+  const signedVolume = computeSignedMeshVolume(mesh);
+  if (
+    orientation.wrongIncidence > 0
+    || orientation.sameDirection > 0
+    || !Number.isFinite(signedVolume)
+    || signedVolume <= EPS
+  ) {
+    throw new Error(
+      `El contorno SVG no permite construir ${label} con una malla cerrada y orientada para el corte perimetral. Simplifica las concavidades, aumenta el tamaño o desactiva el mecanismo.`,
+    );
+  }
+}
+
 export function generateMoldModel(state) {
   const validation = validateState(state);
   if (validation.errors.length) throw new Error(validation.errors.join(' '));
   const quality = QUALITY_LEVELS[state.molds.quality] ?? QUALITY_LEVELS.medium;
   const contours = createDishContours(state, quality.angles);
-  const warnings = [...validation.warnings, ...contours.warnings];
+  const warnings = [...new Set([...validation.warnings, ...contours.warnings])];
   const lower = createLowerMesh(state, contours, quality, warnings);
   const dish = createPlateMesh(state, contours, quality, state.molds.lowerBase);
   const upperResult = createUpperMeshes(state, contours, quality, warnings);
+  if (state.shape.type === 'custom' && contours.edgeSystem) {
+    validateCustomPerimeterMesh(lower, 'el molde inferior');
+    validateCustomPerimeterMesh(dish, 'el plato');
+    validateCustomPerimeterMesh(upperResult.upper, 'el molde superior');
+  }
 
   const parts = {
     lower: { id: 'lower', label: 'Molde inferior', meshes: [lower], color: '#d6d3cb' },
@@ -307,9 +500,23 @@ export function generateMoldModel(state) {
     parts,
     contours,
     quality,
-    warnings,
+    warnings: [...new Set(warnings)],
     dimensions: deriveDimensions(state),
     metrics,
+    edgeSystem: contours.edgeSystem
+      ? {
+        enabled: true,
+        effective: contours.edgeSystem.effective,
+        contours: {
+          nominal: contours.edgeSystem.nominal,
+          cutterRootOuter: contours.edgeSystem.cutterRootOuter,
+          cutterTipOuter: contours.edgeSystem.cutterTipOuter,
+          wallInner: contours.edgeSystem.wallInner,
+          wallOuter: contours.edgeSystem.wallOuter,
+          bodyOuter: contours.edgeSystem.bodyOuter,
+        },
+      }
+      : { enabled: false },
     assembly: {
       upperTopZ: upperResult.topZ,
       knobZ: upperResult.knobAssemblyZ,

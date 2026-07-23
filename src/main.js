@@ -1,13 +1,12 @@
 import {
-  DEFAULT_STATE,
   MATERIAL_PRESETS,
   PRESETS,
   QUALITY_LEVELS,
   applyPreset,
   createInitialState,
-  deepClone,
-  deepMerge,
   deriveDimensions,
+  deriveEdgeSystem,
+  migrateState,
   validateState,
 } from './state.js';
 import { generateMoldModel } from './geometry/molds.js';
@@ -118,11 +117,11 @@ app.innerHTML = `
               <div class="field" data-visible-if="profile.curveType=power"><label>Exponente</label><input type="number" min="0.2" max="8" step="0.1" data-path="profile.curvePower" /></div>
               <div class="field full"><label>Compensación X/Y por contracción <span class="unit">%</span></label><input type="number" min="0" max="30" step="0.1" data-path="profile.shrinkagePercent" /></div>
             </div>
-            <canvas id="profile-chart" class="profile-canvas" aria-label="Sección transversal del plato"></canvas>
+            <canvas id="profile-chart" class="profile-canvas" aria-label="Sección transversal montada de los moldes y el plato"></canvas>
           </div>
         </details>
 
-        <details class="control-section">
+        <details class="control-section" open>
           <summary>3 · Cuerpo de los moldes</summary>
           <div class="section-body">
             <div class="field-grid">
@@ -138,6 +137,72 @@ app.innerHTML = `
               <label><input type="checkbox" data-path="view.showDish" /> Plato</label>
               <label><input type="checkbox" data-path="view.showUpper" /> Molde superior</label>
               <label><input type="checkbox" data-path="view.showKnob" /> Pomo</label>
+            </div>
+            <div class="edge-system">
+              <div class="edge-system-heading">
+                <div>
+                  <h3>Corte y tope perimetral</h3>
+                  <p>La cuchilla corta sobre la medida nominal del plato y la pared exterior guía el cierre.</p>
+                </div>
+                <label class="check-line edge-system-toggle">
+                  <input type="checkbox" data-path="molds.edgeSystem.enabled" />
+                  Activar
+                </label>
+              </div>
+              <div class="edge-system-controls" data-visible-if="molds.edgeSystem.enabled=true">
+                <div class="field-grid">
+                  <div class="field full">
+                    <label>Altura de pared y tope</label>
+                    <select data-path="molds.edgeSystem.heightMode">
+                      <option value="auto">Automática según el cierre</option>
+                      <option value="manual">Manual</option>
+                    </select>
+                  </div>
+                  <div class="field full" data-visible-if="molds.edgeSystem.heightMode=manual">
+                    <label>Altura manual de pared <span class="unit">mm</span></label>
+                    <input type="number" min="0.1" step="0.1" data-path="molds.edgeSystem.manualWallHeight" />
+                  </div>
+                  <div class="field">
+                    <label>Espesor de pared <span class="unit">mm</span></label>
+                    <input type="number" min="0.1" step="0.1" data-path="molds.edgeSystem.lowerWallThickness" />
+                  </div>
+                  <div class="field">
+                    <label>Profundidad de cuchilla <span class="unit">mm</span></label>
+                    <input type="number" min="0.1" step="0.1" data-path="molds.edgeSystem.cutterDepth" />
+                  </div>
+                  <div class="field">
+                    <label>Espesor de raíz <span class="unit">mm</span></label>
+                    <input type="number" min="0.05" step="0.05" data-path="molds.edgeSystem.cutterRootThickness" />
+                  </div>
+                  <div class="field">
+                    <label>Espesor de punta <span class="unit">mm</span></label>
+                    <input type="number" min="0.05" step="0.05" data-path="molds.edgeSystem.cutterTipThickness" />
+                  </div>
+                  <div class="field">
+                    <label>Holgura lateral <span class="unit">mm</span></label>
+                    <input type="number" min="0.01" step="0.01" data-path="molds.edgeSystem.lateralClearance" />
+                  </div>
+                  <div class="field">
+                    <label>Separación inferior <span class="unit">mm</span></label>
+                    <input type="number" min="0.01" step="0.01" data-path="molds.edgeSystem.cutterBottomClearance" />
+                  </div>
+                  <div class="field">
+                    <label>Altura del bisel <span class="unit">mm</span></label>
+                    <input type="number" min="0.05" step="0.05" data-path="molds.edgeSystem.cutterBevelHeight" />
+                  </div>
+                  <div class="field">
+                    <label>Corrección del tope <span class="unit">mm</span></label>
+                    <input type="number" step="0.05" data-path="molds.edgeSystem.stopOffset" />
+                  </div>
+                </div>
+                <div class="edge-system-help" aria-label="Significado de las holguras">
+                  <p><strong>Holgura lateral:</strong> juego horizontal entre la raíz de la cuchilla y la pared guía.</p>
+                  <p><strong>Separación inferior:</strong> distancia vertical mínima entre la punta y el molde inferior.</p>
+                  <p><strong>Tope:</strong> contacto entre la pared y el hombro superior; la punta nunca detiene el cierre.</p>
+                </div>
+                <div id="edge-system-effective" class="computed-box" aria-live="polite"></div>
+                <div id="edge-system-diagnostics" class="edge-system-diagnostics computed-box" aria-live="polite"></div>
+              </div>
             </div>
           </div>
         </details>
@@ -258,7 +323,7 @@ app.innerHTML = `
           <div id="viewer-loading" class="viewer-loading">Generando geometría…</div>
         </div>
         <div class="metrics-bar">
-          <div class="metric"><span>Medida exterior</span><strong id="metric-size">—</strong><small>mm</small></div>
+          <div class="metric"><span>Medida nominal del plato</span><strong id="metric-size">—</strong><small>mm</small></div>
           <div class="metric"><span>Volumen de arcilla</span><strong id="metric-volume">—</strong><small>cm³</small></div>
           <div class="metric"><span>Masa neta</span><strong id="metric-mass">—</strong><small>g</small></div>
           <div class="metric"><span>Masa recomendada</span><strong id="metric-mass-extra">—</strong><small>g con margen</small></div>
@@ -282,7 +347,7 @@ function loadStoredState() {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (!stored) return createInitialState();
-    return deepMerge(deepClone(DEFAULT_STATE), JSON.parse(stored));
+    return migrateState(JSON.parse(stored));
   } catch {
     return createInitialState();
   }
@@ -314,6 +379,70 @@ function inputValue(element) {
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[character]));
+}
+
+const EDGE_DIAGNOSTIC_PATTERN = /cuchill|pared|holgura|separación inferior|bisel|tope|cierre|perimetral|offset|autointersec|envolvente exterior|raíz|punta/i;
+
+function formatMillimeters(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? `${number.toFixed(2)} mm` : '—';
+}
+
+function uniqueMessages(messages) {
+  return [...new Set((messages || []).filter(Boolean).map((message) => String(message)))];
+}
+
+function updateEdgeSystemReadout(effective = deriveEdgeSystem(state)) {
+  const panel = document.querySelector('#edge-system-effective');
+  if (!panel) return;
+  if (!effective?.enabled) {
+    panel.innerHTML = '<strong>Sistema desactivado.</strong> La geometría de los moldes permanece sin pared ni cuchilla perimetral.';
+    return;
+  }
+  panel.innerHTML = `
+    <div class="edge-effective-grid">
+      <div><span>Altura efectiva de pared</span><strong>${formatMillimeters(effective.wallHeight)}</strong></div>
+      <div><span>Profundidad efectiva de cuchilla</span><strong>${formatMillimeters(effective.cutterDepth)}</strong></div>
+      <div><span>Holgura inferior real</span><strong>${formatMillimeters(effective.actualBottomClearance)}</strong></div>
+      <div><span>Expansión exterior radial</span><strong>${formatMillimeters(effective.outerExpansion)}</strong></div>
+    </div>
+  `;
+}
+
+function updateEdgeSystemDiagnostics(errors = [], warnings = [], effective = deriveEdgeSystem(state), pending = false) {
+  const panel = document.querySelector('#edge-system-diagnostics');
+  if (!panel) return;
+  if (!effective?.enabled) {
+    panel.className = 'edge-system-diagnostics computed-box';
+    panel.innerHTML = '<strong>Sin mecanismo perimetral.</strong> Actívalo para comprobar pared, cuchilla y tope.';
+    return;
+  }
+
+  const allErrors = uniqueMessages(errors);
+  const edgeErrors = allErrors.filter((message) => EDGE_DIAGNOSTIC_PATTERN.test(message));
+  const edgeWarnings = uniqueMessages(warnings).filter((message) => EDGE_DIAGNOSTIC_PATTERN.test(message));
+  if (allErrors.length && !edgeErrors.length) {
+    edgeErrors.push('El mecanismo no puede actualizarse hasta corregir los errores generales del diseño.');
+  }
+
+  if (edgeErrors.length) {
+    panel.className = 'edge-system-diagnostics error-box';
+    panel.innerHTML = `<strong>No se puede construir el corte perimetral</strong><br>${edgeErrors.map(escapeHtml).join('<br>')}`;
+  } else if (edgeWarnings.length) {
+    panel.className = 'edge-system-diagnostics warning-box';
+    panel.innerHTML = `<strong>Mecanismo generado con ajustes</strong><br>${edgeWarnings.map(escapeHtml).join('<br>')}`;
+  } else if (pending) {
+    panel.className = 'edge-system-diagnostics computed-box';
+    panel.innerHTML = '<strong>Comprobando el mecanismo…</strong> Se verificarán los contornos antes de permitir la exportación.';
+  } else {
+    panel.className = 'edge-system-diagnostics ok-box';
+    panel.innerHTML = '<strong>Mecanismo válido.</strong> La pared, la cuchilla y el tope se han generado sin avisos.';
+  }
+}
+
+function updateEdgeSystemPresentation(effective, errors = [], warnings = [], pending = false) {
+  updateEdgeSystemReadout(effective);
+  updateEdgeSystemDiagnostics(errors, warnings, effective, pending);
 }
 
 function showToast(message, type = '') {
@@ -358,6 +487,9 @@ function syncInputs() {
     : `Familia solicitada: ${state.stamp.fontFamily}. Si no está instalada, el navegador usará una alternativa.`;
   const materialPreset = MATERIAL_PRESETS[state.material.preset] ?? MATERIAL_PRESETS.custom;
   document.querySelector('#material-note').innerHTML = `<strong>${escapeHtml(state.material.name)}</strong> · ${escapeHtml(materialPreset.note)}`;
+  const effective = deriveEdgeSystem(state);
+  updateEdgeSystemReadout(effective);
+  if (!effective.enabled) updateEdgeSystemDiagnostics([], [], effective);
 }
 
 function updateValidation(errors, warnings) {
@@ -412,7 +544,8 @@ function updateMetrics() {
   document.querySelector('#thread-result').innerHTML = state.knob.mode === 'threaded'
     ? `Longitud efectiva: <strong>${model.assembly.actualThreadLength.toFixed(2)} mm</strong>. Holgura radial: ${state.knob.thread.clearance.toFixed(2)} mm.`
     : 'Activa el pomo desmontable para generar rosca macho y alojamiento hembra.';
-  drawProfileChart(document.querySelector('#profile-chart'), state);
+  updateEdgeSystemReadout(model.edgeSystem?.effective ?? deriveEdgeSystem(state));
+  drawProfileChart(document.querySelector('#profile-chart'), state, model.edgeSystem);
 }
 
 async function renderViewerOnly() {
@@ -437,6 +570,11 @@ async function regenerate() {
   const validation = validateState(state);
   if (validation.errors.length) {
     updateValidation(validation.errors, validation.warnings);
+    updateEdgeSystemPresentation(
+      deriveEdgeSystem(state),
+      validation.errors,
+      validation.warnings,
+    );
     setBusy(false);
     return;
   }
@@ -447,12 +585,22 @@ async function regenerate() {
     model = nextModel;
     stampPart = nextStamp;
     updateValidation([], nextModel.warnings);
+    updateEdgeSystemPresentation(
+      nextModel.edgeSystem?.effective ?? deriveEdgeSystem(state),
+      [],
+      nextModel.warnings,
+    );
     updateExportSelect();
     updateMetrics();
     await viewer.render(model, state, stampPart);
     persistState();
   } catch (error) {
     updateValidation([error.message], validation.warnings);
+    updateEdgeSystemPresentation(
+      deriveEdgeSystem(state),
+      [error.message],
+      validation.warnings,
+    );
     showToast(error.message, 'error');
   } finally {
     if (currentId === generationId) setBusy(false);
@@ -479,6 +627,10 @@ document.addEventListener('input', (event) => {
   markDesignAsCustom(path);
   if (path === 'material.preset') applyMaterialPreset(state.material.preset);
   syncInputs();
+  if (path.startsWith('molds.edgeSystem.')) {
+    const effective = deriveEdgeSystem(state);
+    updateEdgeSystemDiagnostics([], effective.warnings, effective, true);
+  }
   if (path === 'projectName') {
     persistState();
     return;
@@ -504,6 +656,10 @@ document.addEventListener('change', (event) => {
   markDesignAsCustom(path);
   if (path === 'material.preset') applyMaterialPreset(state.material.preset);
   syncInputs();
+  if (path.startsWith('molds.edgeSystem.')) {
+    const effective = deriveEdgeSystem(state);
+    updateEdgeSystemDiagnostics([], effective.warnings, effective, true);
+  }
   if (path.startsWith('material.')) {
     persistState();
     updateMetrics();
@@ -531,7 +687,7 @@ document.querySelector('#import-design').addEventListener('change', async (event
   if (!file) return;
   try {
     const parsed = JSON.parse(await file.text());
-    state = deepMerge(deepClone(DEFAULT_STATE), parsed);
+    state = migrateState(parsed);
     syncInputs();
     scheduleGeneration(10);
     showToast(`Diseño abierto: ${file.name}`);

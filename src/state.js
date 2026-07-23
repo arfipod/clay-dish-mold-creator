@@ -147,6 +147,7 @@ export const DEFAULT_STATE = {
     showGrid: true,
     showAxes: false,
     transparentDish: true,
+    inspectFemaleThread: false,
   },
 };
 

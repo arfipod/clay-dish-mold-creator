@@ -133,6 +133,12 @@ function threadRadius(thread, localZ, angle, female = false) {
   return minorRadius + thread.depth * ridge + (female ? thread.clearance : 0);
 }
 
+// Se exporta para que las comprobaciones geométricas puedan contrastar la
+// cavidad con el mismo perfil paramétrico que se triangula en la malla.
+export function sampleThreadRadius(thread, localZ, angle, female = false) {
+  return threadRadius(thread, localZ, angle, female);
+}
+
 function threadContour(thread, localZ, count, female) {
   const points = [];
   for (let index = 0; index < count; index += 1) {
@@ -161,6 +167,19 @@ function addThreadWall(builder, thread, zBottom, zTop, quality, female, openingR
     previousPoints = points;
   }
   return { ring: previousRing, points: previousPoints };
+}
+
+function createFemaleThreadInspectionMesh(thread, socketBottomZ, topZ, quality) {
+  const builder = new MeshBuilder('inspeccion-rosca-hembra');
+  const cavity = addThreadWall(builder, thread, socketBottomZ, topZ, quality, true);
+  // La tapa marca el fondo real del alojamiento; esta malla nunca forma parte
+  // de model.parts y por tanto no participa ni en volumen ni en exportación.
+  builder.capRing(cavity.points, cavity.ring, 'up');
+  return builder.build({
+    part: 'femaleThreadInspection',
+    visualOnly: true,
+    color: '#d95736',
+  });
 }
 
 function createPlateMesh(state, contours, quality, zBase) {
@@ -213,6 +232,8 @@ function createUpperMeshes(state, contours, quality, warnings) {
   let actualThreadLength = state.knob.thread.length;
   let knobMesh = null;
   let knobAssemblyZ = null;
+  let femaleThreadInspection = null;
+  let socketFloor = null;
 
   if (state.knob.mode === 'integrated') {
     const knobPoints = createKnobContour(state.knob, quality.angles);
@@ -241,6 +262,8 @@ function createUpperMeshes(state, contours, quality, warnings) {
     const socketBottomZ = topZ - actualThreadLength;
     const cavity = addThreadWall(builder, thread, socketBottomZ, topZ, quality, true, openingRing);
     builder.capRing(cavity.points, cavity.ring, 'up');
+    femaleThreadInspection = createFemaleThreadInspectionMesh(thread, socketBottomZ, topZ, quality);
+    socketFloor = socketBottomZ - centerBottom;
     knobMesh = createThreadedKnobMesh(state, quality, actualThreadLength);
     knobAssemblyZ = topZ - actualThreadLength;
   } else {
@@ -253,6 +276,8 @@ function createUpperMeshes(state, contours, quality, warnings) {
     topZ,
     actualThreadLength,
     knobAssemblyZ,
+    femaleThreadInspection,
+    socketFloor,
   };
 }
 
@@ -314,6 +339,20 @@ export function generateMoldModel(state) {
       upperTopZ: upperResult.topZ,
       knobZ: upperResult.knobAssemblyZ,
       actualThreadLength: upperResult.actualThreadLength,
+      requestedThreadLength: state.knob.thread.length,
+      socketFloor: upperResult.socketFloor,
+      minSocketFloor: state.molds.minSocketFloor,
     },
+    inspection: upperResult.femaleThreadInspection
+      ? {
+        femaleThread: {
+          id: 'femaleThreadInspection',
+          label: 'Volumen visual del alojamiento roscado',
+          meshes: [upperResult.femaleThreadInspection],
+          color: '#d95736',
+          visualOnly: true,
+        },
+      }
+      : {},
   };
 }

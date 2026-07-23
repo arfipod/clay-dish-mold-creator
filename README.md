@@ -37,6 +37,7 @@ Do not open `index.html` by double-clicking: ES modules require a local HTTP ser
 - Integrated knob, no knob or detachable.
 - Parametric thread: diameter, pitch, length, depth, clearance, lead-in, left/right hand and minimum housing floor.
 - The system automatically shortens the thread when needed to preserve material in the upper mold floor.
+- The threaded-knob panel reports the requested and effective lengths, plus the material remaining under the housing. If the requested length is reduced, it explains that the configured minimum floor is being preserved.
 
 ### Stamps
 
@@ -62,6 +63,9 @@ It includes a specific CARIOCA Déco Clay preset and several generic materials, 
 
 - Interactive 3D viewer with orbit, zoom and isometric, top, front and side views.
 - Assembled, exploded or on-print-tray layout.
+- With a detachable threaded knob, enable **Inspect female thread** and use **Inspect thread** in the viewer toolbar. The upper mold becomes translucent and an orange, parametric representation of the actual female cavity makes its helical walls and closed bottom legible.
+- In exploded view the threaded knob moves upward and laterally using the real bounds of both the upper mold and the knob. This leaves the opening unobstructed for inspection while preserving the assembled and print-tray layouts.
+- The orange inspection aid is visual only: it is not included in mold metrics, STL, 3MF or ZIP exports. If the upper mold is hidden, the app explicitly indicates that the inspection cannot be seen.
 - Independent visibility of lower mold, plate, upper mold, knob and stamp.
 - Mesh mode, grid, axes and translucent plate.
 - Individual export as binary STL or 3MF.

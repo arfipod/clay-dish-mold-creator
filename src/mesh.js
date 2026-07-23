@@ -154,7 +154,7 @@ export function mergeMeshData(meshes, name = 'merged') {
   return { name, positions, indices, metadata: {} };
 }
 
-export function computeMeshVolume(mesh) {
+export function computeSignedMeshVolume(mesh) {
   let volume = 0;
   for (let i = 0; i < mesh.indices.length; i += 3) {
     const a = mesh.positions[mesh.indices[i]];
@@ -162,7 +162,11 @@ export function computeMeshVolume(mesh) {
     const c = mesh.positions[mesh.indices[i + 2]];
     volume += dot3(a, cross3(b, c)) / 6;
   }
-  return Math.abs(volume);
+  return volume;
+}
+
+export function computeMeshVolume(mesh) {
+  return Math.abs(computeSignedMeshVolume(mesh));
 }
 
 export function computeMeshesVolume(meshes) {
@@ -234,6 +238,30 @@ export function countBoundaryEdges(mesh, precision = 1e-5) {
     if (count > 2) nonManifold += 1;
   }
   return { boundary, nonManifold, total: counts.size };
+}
+
+export function countMeshOrientationIssues(mesh) {
+  const edges = new Map();
+  for (let offset = 0; offset < mesh.indices.length; offset += 3) {
+    const triangle = mesh.indices.slice(offset, offset + 3);
+    for (let edge = 0; edge < 3; edge += 1) {
+      const from = triangle[edge];
+      const to = triangle[(edge + 1) % 3];
+      const edgeKey = from < to ? `${from}|${to}` : `${to}|${from}`;
+      const entry = edges.get(edgeKey) ?? { count: 0, balance: 0 };
+      entry.count += 1;
+      entry.balance += from < to ? 1 : -1;
+      edges.set(edgeKey, entry);
+    }
+  }
+
+  let wrongIncidence = 0;
+  let sameDirection = 0;
+  for (const entry of edges.values()) {
+    if (entry.count !== 2) wrongIncidence += 1;
+    else if (entry.balance !== 0) sameDirection += 1;
+  }
+  return { wrongIncidence, sameDirection, total: edges.size };
 }
 
 export function validateMesh(mesh) {

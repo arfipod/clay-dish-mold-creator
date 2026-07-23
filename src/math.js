@@ -360,7 +360,7 @@ export function pointInPolygon(point, polygon) {
     const xj = polygon[j][0];
     const yj = polygon[j][1];
     const intersects = ((yi > point[1]) !== (yj > point[1]))
-      && point[0] < ((xj - xi) * (point[1] - yi)) / Math.max(yj - yi, EPS) + xi;
+      && point[0] < ((xj - xi) * (point[1] - yi)) / (yj - yi) + xi;
     if (intersects) inside = !inside;
   }
   return inside;

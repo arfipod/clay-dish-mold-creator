@@ -1,5 +1,19 @@
 export const APP_STATE_VERSION = 2;
 
+export const DEFAULT_EDGE_SYSTEM = {
+  enabled: false,
+  heightMode: 'auto',
+  manualWallHeight: 5,
+  lowerWallThickness: 2,
+  cutterDepth: 4.5,
+  cutterRootThickness: 1.6,
+  cutterTipThickness: 0.6,
+  lateralClearance: 0.3,
+  cutterBottomClearance: 0.25,
+  cutterBevelHeight: 1,
+  stopOffset: 0,
+};
+
 export const QUALITY_LEVELS = {
   draft: { angles: 64, curveLayers: 10, rimLayers: 3, threadStepsPerTurn: 10, glyphPixels: 28, label: 'Borrador' },
   medium: { angles: 96, curveLayers: 18, rimLayers: 5, threadStepsPerTurn: 16, glyphPixels: 40, label: 'Media' },
@@ -23,7 +37,24 @@ export const PRESETS = {
     patch: {
       shape: { type: 'round', round: { flatDiameter: 60 } },
       profile: { curveWidth: 20, rimWidth: 5, rise: 5, clayThickness: 5, edgeRoundWidth: 0, edgeTipThickness: 5 },
-      molds: { lowerBase: 10, upperRoof: 5, outerEdgeRadius: 1.2 },
+      molds: {
+        lowerBase: 10,
+        upperRoof: 5,
+        outerEdgeRadius: 1.2,
+        edgeSystem: {
+          enabled: true,
+          heightMode: 'auto',
+          manualWallHeight: 5,
+          lowerWallThickness: 2,
+          cutterDepth: 4.5,
+          cutterRootThickness: 1.6,
+          cutterTipThickness: 0.6,
+          lateralClearance: 0.3,
+          cutterBottomClearance: 0.25,
+          cutterBevelHeight: 1,
+          stopOffset: 0,
+        },
+      },
       knob: { mode: 'integrated', shape: 'roundedRect', width: 23, depth: 23, height: 20, cornerRadius: 2.5 },
       stamp: { handleWidth: 5, handleDepth: 5, handleHeight: 20, faceWidth: 9, faceDepth: 9, faceThickness: 2, relief: 2, letterSize: 6 },
     },
@@ -87,6 +118,7 @@ export const DEFAULT_STATE = {
     outerEdgeRadius: 1.2,
     minSocketFloor: 2.2,
     quality: 'medium',
+    edgeSystem: { ...DEFAULT_EDGE_SYSTEM },
   },
   knob: {
     mode: 'integrated',
@@ -187,18 +219,26 @@ export function migrateState(input) {
     throw new Error('El archivo no contiene un diseño válido.');
   }
   const source = deepClone(input);
-  const version = Number.isFinite(Number(source.version)) ? Number(source.version) : 1;
-  if (version > APP_STATE_VERSION) {
-    throw new Error(`El diseño usa la versión ${version}, más reciente que la versión compatible ${APP_STATE_VERSION}.`);
+  const sourceVersion = Number.isFinite(Number(source.version)) ? Number(source.version) : 1;
+  if (sourceVersion > APP_STATE_VERSION) {
+    throw new Error(
+      `El diseño usa la versión ${sourceVersion}, posterior a la versión ${APP_STATE_VERSION} compatible con esta aplicación.`,
+    );
   }
-  if (version < 2) {
+  const hadEdgeSystem = Boolean(source.molds?.edgeSystem);
+  if (sourceVersion < 2) {
     source.stamp = source.stamp && typeof source.stamp === 'object' ? source.stamp : {};
     if (!('sizingMode' in source.stamp)) source.stamp.sizingMode = 'manual';
     if (!('handleSizingMode' in source.stamp)) source.stamp.handleSizingMode = 'manual';
     if (!('printOrientation' in source.stamp)) source.stamp.printOrientation = 'glyphDown';
   }
-  source.version = APP_STATE_VERSION;
-  return deepMerge(deepClone(DEFAULT_STATE), source);
+  const migrated = deepMerge(deepClone(DEFAULT_STATE), source);
+
+  // Los diseños v1 no describían este mecanismo. Aunque indiquen el preset
+  // sketch110, no se reaplica el preset: así nunca se activa silenciosamente.
+  if (sourceVersion < 2 && !hadEdgeSystem) migrated.molds.edgeSystem.enabled = false;
+  migrated.version = APP_STATE_VERSION;
+  return migrated;
 }
 
 export function applyPreset(currentState, presetId) {
@@ -267,6 +307,93 @@ export function deriveDimensions(state) {
   };
 }
 
+function edgeClayThickness(state) {
+  const nominal = Math.max(0.05, Number(state.profile.clayThickness) || 0.05);
+  const roundingWidth = Math.max(0, Number(state.profile.edgeRoundWidth) || 0);
+  if (roundingWidth <= 1e-6) return nominal;
+  return Math.min(nominal, Math.max(0.05, Number(state.profile.edgeTipThickness) || 0.05));
+}
+
+export function deriveEdgeSystem(state) {
+  const config = deepMerge(
+    deepClone(DEFAULT_EDGE_SYSTEM),
+    state.molds?.edgeSystem ?? {},
+  );
+  const lowerBase = Number(state.molds?.lowerBase) || 0;
+  const rise = Math.max(0, Number(state.profile?.rise) || 0);
+  const clayThickness = Math.max(0.05, Number(state.profile?.clayThickness) || 0.05);
+  const nominalEdgeGap = edgeClayThickness(state);
+  const lowerSurfaceZ = lowerBase + rise + clayThickness / 2 - nominalEdgeGap / 2;
+  const upperSurfaceZ = lowerSurfaceZ + nominalEdgeGap;
+  const baseWallHeight = config.heightMode === 'manual'
+    ? Number(config.manualWallHeight)
+    : nominalEdgeGap;
+  const wallHeight = baseWallHeight + Number(config.stopOffset);
+  const bottomClearance = Math.max(0, Number(config.cutterBottomClearance) || 0);
+  const requestedCutterDepth = Math.max(0, Number(config.cutterDepth) || 0);
+  const maxCutterDepth = Math.max(0, wallHeight - bottomClearance);
+  const cutterDepth = Math.min(requestedCutterDepth, maxCutterDepth);
+  const requestedBevelHeight = Math.max(0, Number(config.cutterBevelHeight) || 0);
+  const cutterBevelHeight = Math.min(requestedBevelHeight, cutterDepth);
+  const contactZ = lowerSurfaceZ + wallHeight;
+  const cutterTipZ = contactZ - cutterDepth;
+  const upperTopZ = lowerBase + rise + clayThickness + Math.max(0, Number(state.molds?.upperRoof) || 0);
+  const maxWallHeight = Math.max(0, upperTopZ - lowerSurfaceZ - 0.2);
+  const actualBottomClearance = cutterTipZ - lowerSurfaceZ;
+  const cutterEngagement = upperSurfaceZ - cutterTipZ;
+  const warnings = [];
+  const dimensions = deriveDimensions(state);
+  const wallOuterExpansion = Number(config.cutterRootThickness)
+    + Number(config.lateralClearance)
+    + Number(config.lowerWallThickness);
+  const outerExpansion = Math.max(
+    wallOuterExpansion,
+    Math.max(0, Number(state.molds?.outerMargin) || 0) * dimensions.compensation,
+  );
+
+  if (config.enabled && requestedCutterDepth > cutterDepth + 1e-6) {
+    warnings.push(
+      `La profundidad de cuchilla se limitó de ${requestedCutterDepth.toFixed(2)} a ${cutterDepth.toFixed(2)} mm para conservar ${bottomClearance.toFixed(2)} mm de separación inferior.`,
+    );
+  }
+  if (config.enabled && requestedBevelHeight > cutterBevelHeight + 1e-6) {
+    warnings.push(
+      `La altura del bisel se limitó a ${cutterBevelHeight.toFixed(2)} mm para no superar la profundidad efectiva de la cuchilla.`,
+    );
+  }
+
+  return {
+    enabled: Boolean(config.enabled),
+    heightMode: config.heightMode,
+    requestedWallHeight: baseWallHeight,
+    wallHeight,
+    requestedCutterDepth,
+    cutterDepth,
+    requestedBevelHeight,
+    cutterBevelHeight,
+    cutterRootThickness: Number(config.cutterRootThickness),
+    cutterTipThickness: Number(config.cutterTipThickness),
+    lowerWallThickness: Number(config.lowerWallThickness),
+    lateralClearance: Number(config.lateralClearance),
+    cutterBottomClearance: bottomClearance,
+    actualBottomClearance,
+    nominalEdgeGap,
+    lowerSurfaceZ,
+    upperSurfaceZ,
+    contactZ,
+    cutterTipZ,
+    upperTopZ,
+    maxWallHeight,
+    cutterEngagement,
+    stopOffset: Number(config.stopOffset),
+    depthLimited: requestedCutterDepth > cutterDepth + 1e-6,
+    bevelLimited: requestedBevelHeight > cutterBevelHeight + 1e-6,
+    wallOuterExpansion,
+    outerExpansion,
+    warnings,
+  };
+}
+
 export function sanitizeFileName(value, fallback = 'modelo') {
   const safe = String(value || '')
     .normalize('NFD')
@@ -292,6 +419,56 @@ export function validateState(state) {
   if (state.shape.type === 'custom' && !state.shape.custom.polygon) errors.push('Carga un SVG cerrado para usar el contorno experimental.');
   if (state.molds.lowerBase < 1) warnings.push('Una base inferior menor de 1 mm puede resultar frágil.');
   if (state.molds.upperRoof < 1) warnings.push('Un techo superior menor de 1 mm puede resultar frágil.');
+  const edge = state.molds.edgeSystem;
+  if (edge?.enabled) {
+    const finiteParameters = [
+      ['altura manual', edge.manualWallHeight],
+      ['espesor de pared', edge.lowerWallThickness],
+      ['profundidad de cuchilla', edge.cutterDepth],
+      ['espesor de raíz', edge.cutterRootThickness],
+      ['espesor de punta', edge.cutterTipThickness],
+      ['holgura lateral', edge.lateralClearance],
+      ['separación inferior', edge.cutterBottomClearance],
+      ['altura del bisel', edge.cutterBevelHeight],
+      ['corrección del tope', edge.stopOffset],
+    ];
+    for (const [label, value] of finiteParameters) {
+      if (!Number.isFinite(Number(value))) errors.push(`El valor de ${label} debe ser un número finito.`);
+    }
+    if (!['auto', 'manual'].includes(edge.heightMode)) errors.push('El modo de altura del tope no es válido.');
+    if (edge.heightMode === 'manual' && !(edge.manualWallHeight > 0)) errors.push('La altura manual de pared debe ser positiva.');
+    if (!(edge.lowerWallThickness > 0)) errors.push('El espesor de la pared inferior debe ser positivo.');
+    if (!(edge.cutterDepth > 0)) errors.push('La profundidad de la cuchilla debe ser positiva.');
+    if (!(edge.cutterRootThickness > 0)) errors.push('El espesor de raíz de la cuchilla debe ser positivo.');
+    if (!(edge.cutterTipThickness > 0)) errors.push('El espesor de punta de la cuchilla debe ser positivo.');
+    if (edge.cutterTipThickness > edge.cutterRootThickness) {
+      errors.push('El espesor de punta no puede superar el espesor de raíz de la cuchilla.');
+    }
+    if (!(edge.lateralClearance > 0)) errors.push('La holgura lateral debe ser positiva para evitar el contacto entre cuchilla y guía.');
+    if (!(edge.cutterBottomClearance > 0)) errors.push('La separación inferior debe ser positiva para que la punta no actúe como tope.');
+    if (!(edge.cutterBevelHeight > 0)) errors.push('La altura del bisel debe ser positiva.');
+    const effective = deriveEdgeSystem(state);
+    if (effective.wallHeight <= effective.cutterBottomClearance + 0.05) {
+      errors.push('La altura del tope no deja espacio para una cuchilla y su separación inferior.');
+    }
+    if (effective.wallHeight > effective.maxWallHeight + 1e-6) {
+      errors.push(
+        edge.heightMode === 'manual'
+          ? `La pared manual supera el cierre construible (${effective.maxWallHeight.toFixed(2)} mm como máximo).`
+          : `La corrección del tope eleva la pared por encima del cierre construible (${effective.maxWallHeight.toFixed(2)} mm como máximo).`,
+      );
+    }
+    if (effective.cutterEngagement <= 0.05) {
+      errors.push('La cuchilla no alcanza la línea de corte al llegar al tope.');
+    }
+    if (edge.cutterBevelHeight > edge.cutterDepth) {
+      warnings.push('El bisel supera la profundidad solicitada y se limitará al valor efectivo de la cuchilla.');
+    }
+    if (effective.wallHeight < 0.8) warnings.push('Una pared inferior menor de 0,8 mm puede no guiar correctamente las piezas.');
+    if (edge.cutterTipThickness < 0.4) warnings.push('Una punta menor de 0,4 mm puede resultar frágil o no imprimirse de forma fiable.');
+    if (edge.lateralClearance < 0.1) warnings.push('Una holgura lateral menor de 0,10 mm puede bloquear el cierre tras imprimir.');
+    warnings.push(...effective.warnings);
+  }
   if (state.knob.mode === 'threaded') {
     const thread = state.knob.thread;
     if (thread.diameter <= 0 || thread.pitch <= 0 || thread.length <= 0) errors.push('Diámetro, paso y longitud de rosca deben ser positivos.');

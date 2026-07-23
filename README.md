@@ -33,11 +33,36 @@ Do not open `index.html` by double-clicking: ES modules require a local HTTP ser
 
 - Independent lower and upper molds.
 - Lower base, upper roof, outer margin and edge rounding.
+- Optional perimeter guide wall, descending cutter and positive closing stop.
 - Rounded rectangular or round/elliptical knob.
 - Integrated knob, no knob or detachable.
 - Parametric thread: diameter, pitch, length, depth, clearance, lead-in, left/right hand and minimum housing floor.
 - The system automatically shortens the thread when needed to preserve material in the upper mold floor.
 - The threaded-knob panel reports the requested and effective lengths, plus the material remaining under the housing. If the requested length is reduced, it explains that the configured minimum floor is being preserved.
+
+### Perimeter cutter and closing stop
+
+The optional **Corte y tope perimetral** mechanism keeps the nominal dish outline as the cutting line. The inner face of the upper cutter is placed on that line and its printable thickness grows outwards, so enabling it does not make the dish smaller. A wall integrated into the lower mold sits farther out, guides the two printed parts and contacts a real shoulder in the upper mold at the final closing height. The cutter tip keeps a separate vertical clearance from the lower mold and is never used as the mechanical stop.
+
+The mechanism is disabled in `DEFAULT_STATE` for compatibility and is enabled by the **Original sketch · Ø110 mm** preset.
+
+| Parameter | Meaning | Ø110 initial value |
+|---|---|---:|
+| `enabled` | Generates the complete wall, cutter and stop | `true` in this preset |
+| `heightMode` | Uses the edge gap (`auto`) or a manual wall height | `auto` |
+| `manualWallHeight` | Wall height used in manual mode | 5.00 mm |
+| `lowerWallThickness` | Radial thickness of the lower guide wall | 2.00 mm |
+| `cutterDepth` | Requested descent from the upper stop shoulder | 4.50 mm |
+| `cutterRootThickness` | Cutter thickness at its root | 1.60 mm |
+| `cutterTipThickness` | Printable cutting-tip thickness | 0.60 mm |
+| `lateralClearance` | Horizontal gap between cutter root and guide wall | 0.30 mm |
+| `cutterBottomClearance` | Minimum vertical gap between tip and lower mold | 0.25 mm |
+| `cutterBevelHeight` | Height of the root-to-tip transition | 1.00 mm |
+| `stopOffset` | Intentional correction of the closing-stop height | 0.00 mm |
+
+The three adjustments are independent: **lateral clearance** controls sliding and centering, **bottom clearance** prevents the blade tip from touching the lower mold, and the **stop** is the wall-to-shoulder contact that fixes the final closure. If the requested cutter depth would violate the bottom clearance, the application shortens it and reports the effective value.
+
+FDM dimensions depend on extrusion width, material, shrinkage and machine calibration. The 0.30 mm lateral value is a practical starting point, not a universal fit; print a short perimeter test and tune it for the intended printer and orientation. Very thin tips may be fragile even when the slicer accepts them.
 
 ### Stamps
 
@@ -120,6 +145,9 @@ The **Original sketch · Ø110 mm** preset is based on these measurements:
 | Clay thickness | 5 mm |
 | Lower mold base | 10 mm |
 | Upper mold roof | 5 mm |
+| Lower perimeter wall | 5 mm automatically, 2 mm thick |
+| Cutter | 4.5 mm requested depth, 1.6/0.6 mm root/tip |
+| Perimeter clearances | 0.30 mm lateral, 0.25 mm minimum below the tip |
 | Knob | 23 × 23 × 20 mm |
 | Stamp handle | 5 × 5 × 20 mm |
 | Initial stamp face | 9 × 9 × 2 mm |
@@ -150,6 +178,8 @@ For best results, the SVG should contain:
 - curves converted into a closed `path` when the editor allows it.
 
 Other elements are ignored. Contours with very narrow concavities may need simplification because the inner offsets of the curved area can self-intersect. The application applies a safe radial offset and shows a warning when it detects this.
+
+When the perimeter cutter is enabled, its outward offsets must preserve the configured clearances exactly. For that reason, an SVG that needs the radial safety fallback, produces crossed/nested offsets, or is not sufficiently star-shaped is rejected with a visible error instead of exporting a potentially corrupt wall or cutter. The same SVG can still be used with the perimeter mechanism disabled when the base dish offsets remain viable.
 
 There is a sample file at `examples/borde-flor.svg`.
 
@@ -208,6 +238,7 @@ To deploy your own copy, import the repository into Vercel and leave the Build C
 ## Technical limitations
 
 - The SVG mode is experimental and does not implement general boolean operations or holes.
+- Deep SVG concavities and narrow necks can be incompatible with the strict perimeter offsets; the application blocks those cases rather than approximating the fit.
 - The thread is a printable triangular approximation, not an ISO-standard engineering profile.
 - STL does not store units; the application generates coordinates in millimeters and common slicers should interpret them as mm.
 - The generated 3MF files contain geometry and units, but no printer profiles or slicer parameters.

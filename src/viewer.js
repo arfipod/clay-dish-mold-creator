@@ -13,8 +13,10 @@ function partVisible(part, state) {
   return key ? Boolean(state.view[key]) : true;
 }
 
-function colorWithOpacity(part, state) {
+export function appearanceForPart(part, state) {
+  if (part.visualOnly) return { color: part.color || '#d95736', opacity: 0.78 };
   if (part.id === 'dish') return { color: part.color || '#b66d43', opacity: state.view.transparentDish ? 0.58 : 0.95 };
+  if (part.id === 'upper' && state.knob.mode === 'threaded' && state.view.inspectFemaleThread) return { color: part.color || '#8faeb6', opacity: 0.32 };
   return { color: part.color || '#a6a6a6', opacity: 0.98 };
 }
 
@@ -25,9 +27,30 @@ function translatePart(part, x, y, z) {
   };
 }
 
-function layoutForView(model, state, stampPart) {
+export function explodedKnobOffset(model, state) {
+  const upper = model.parts.upper;
+  const knob = model.parts.knob;
+  if (!upper || !knob || state.knob.mode !== 'threaded') return [0, 0, 0];
+  const upperBounds = computeMeshBounds(upper.meshes);
+  const knobBounds = computeMeshBounds(knob.meshes);
+  const gap = Math.max(0, Number(state.view.explodedGap) || 0);
+  const clearance = Math.max(
+    2,
+    gap * 0.35,
+    Math.min(upperBounds.size[0], upperBounds.size[1], Math.max(knobBounds.size[0], knobBounds.size[1])) * 0.08,
+  );
+  // Sitúa por completo el pomo a la derecha del molde. Se usan los límites
+  // reales para que funcione con mangos circulares, elípticos o rectangulares.
+  return [upperBounds.max[0] - knobBounds.min[0] + clearance, 0, 0];
+}
+
+export function layoutForView(model, state, stampPart) {
   const source = Object.values(model.parts);
   if (stampPart) source.push(stampPart);
+  if (state.knob.mode === 'threaded' && state.view.inspectFemaleThread && state.view.layout !== 'print' && state.view.showUpper !== false) {
+    const inspection = model.inspection?.femaleThread;
+    if (inspection) source.push(inspection);
+  }
   const visible = source.filter((part) => partVisible(part, state));
 
   if (state.view.layout === 'assembled') {
@@ -59,8 +82,11 @@ function layoutForView(model, state, stampPart) {
   return visible.map((part) => {
     if (part.id === 'lower') return part;
     if (part.id === 'dish') return translatePart(part, 0, 0, gap);
-    if (part.id === 'upper') return translatePart(part, 0, 0, gap * 2);
-    if (part.id === 'knob') return translatePart(part, 0, 0, (model.assembly.knobZ || 0) + gap * 3);
+    if (part.id === 'upper' || part.id === 'femaleThreadInspection') return translatePart(part, 0, 0, gap * 2);
+    if (part.id === 'knob') {
+      const [x, y] = explodedKnobOffset(model, state);
+      return translatePart(part, x, y, (model.assembly.knobZ || 0) + gap * 3);
+    }
     if (part.id === 'stamp') {
       const bed = shiftMeshesToBed(part.meshes);
       return { ...part, meshes: bed.map((mesh) => translateMeshData(mesh, model.dimensions.width / 2 + 18, 0, 0)) };
@@ -86,7 +112,7 @@ function meshTrace(mesh, part, state) {
     j.push(mesh.indices[index + 1]);
     k.push(mesh.indices[index + 2]);
   }
-  const appearance = colorWithOpacity(part, state);
+  const appearance = appearanceForPart(part, state);
   return {
     type: 'mesh3d',
     name: part.label,
@@ -221,6 +247,7 @@ export class PlotlyViewer {
       top: { eye: { x: 0, y: 0, z: 2.4 }, up: { x: 0, y: 1, z: 0 }, center: { x: 0, y: 0, z: 0 } },
       front: { eye: { x: 0, y: -2.3, z: 0.35 }, up: { x: 0, y: 0, z: 1 }, center: { x: 0, y: 0, z: 0 } },
       side: { eye: { x: 2.3, y: 0, z: 0.35 }, up: { x: 0, y: 0, z: 1 }, center: { x: 0, y: 0, z: 0 } },
+      thread: { eye: { x: 1.12, y: -1.12, z: 1.72 }, up: { x: 0, y: 0, z: 1 }, center: { x: 0, y: 0, z: 0.08 } },
     };
     this.camera = cameras[preset] || cameras.iso;
     Plotly.relayout(this.container, { 'scene.camera': this.camera });

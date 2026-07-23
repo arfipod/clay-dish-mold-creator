@@ -165,6 +165,7 @@ app.innerHTML = `
                 <div class="field"><label>Mano de rosca</label><select data-path="knob.thread.handedness"><option value="right">Derecha</option><option value="left">Izquierda</option></select></div>
                 <div class="field"><label>Fondo mínimo <span class="unit">mm</span></label><input type="number" min="0.8" step="0.1" data-path="molds.minSocketFloor" /></div>
               </div>
+              <label class="check-line inspection-toggle"><input type="checkbox" data-path="view.inspectFemaleThread" /> Inspeccionar rosca hembra</label>
               <div id="thread-result" class="computed-box" style="margin-top:10px"></div>
             </div>
           </div>
@@ -244,7 +245,7 @@ app.innerHTML = `
         <div class="viewer-toolbar">
           <div class="toolbar-group">
             <select data-path="view.layout" aria-label="Disposición"><option value="assembled">Montado</option><option value="exploded">Explotado</option><option value="print">Bandeja de impresión</option></select>
-            <button data-camera="iso">Iso</button><button data-camera="top">Superior</button><button data-camera="front">Frontal</button><button data-camera="side">Lateral</button>
+            <button data-camera="iso">Iso</button><button data-camera="top">Superior</button><button data-camera="front">Frontal</button><button data-camera="side">Lateral</button><button data-camera="thread" data-visible-if="knob.mode=threaded">Inspeccionar rosca</button>
           </div>
           <div class="toolbar-group">
             <label class="check-line"><input type="checkbox" data-path="view.wireframe" /> Malla</label>
@@ -409,8 +410,20 @@ function updateMetrics() {
   let triangles = visibleIds.reduce((sum, id) => sum + (model.metrics[id]?.triangles || 0), 0);
   if (state.view.showStamp && stampPart) triangles += stampPart.meshes.reduce((sum, mesh) => sum + mesh.indices.length / 3, 0);
   document.querySelector('#metric-triangles').textContent = Math.round(triangles).toLocaleString('es-ES');
+  const thread = state.knob.thread;
+  const requestedLength = thread.length;
+  const effectiveLength = model.assembly.actualThreadLength;
+  const lengthLimited = effectiveLength < requestedLength - 1e-6;
+  const handedness = thread.handedness === 'left' ? 'izquierda' : 'derecha';
+  const inspectionVisibility = !state.view.inspectFemaleThread
+    ? ''
+    : state.view.showUpper === false
+      ? '<br><strong>Inspección no visible:</strong> el molde superior está oculto por el filtro de piezas.'
+      : state.view.layout === 'print'
+        ? '<br><strong>Inspección en espera:</strong> cambia a la vista explotada o montada; la bandeja no añade ayudas visuales.'
+        : '<br>La superficie naranja representa solo el vacío del alojamiento y no se exporta.';
   document.querySelector('#thread-result').innerHTML = state.knob.mode === 'threaded'
-    ? `Longitud efectiva: <strong>${model.assembly.actualThreadLength.toFixed(2)} mm</strong>. Holgura radial: ${state.knob.thread.clearance.toFixed(2)} mm.`
+    ? `Diámetro nominal: <strong>${thread.diameter.toFixed(2)} mm</strong> · Paso: ${thread.pitch.toFixed(2)} mm · Profundidad: ${thread.depth.toFixed(2)} mm · Holgura radial: ${thread.clearance.toFixed(2)} mm.<br>Longitud solicitada: ${requestedLength.toFixed(2)} mm · Longitud efectiva: <strong>${effectiveLength.toFixed(2)} mm</strong> · Sentido: ${handedness}.<br>Espesor bajo el alojamiento: <strong>${model.assembly.socketFloor.toFixed(2)} mm</strong> (mínimo configurado: ${model.assembly.minSocketFloor.toFixed(2)} mm).${lengthLimited ? `<br><strong>Longitud limitada:</strong> se redujo para conservar el fondo mínimo; valor final ${effectiveLength.toFixed(2)} mm.` : ''}${inspectionVisibility}`
     : 'Activa el pomo desmontable para generar rosca macho y alojamiento hembra.';
   drawProfileChart(document.querySelector('#profile-chart'), state);
 }

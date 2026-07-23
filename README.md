@@ -2,8 +2,6 @@
 
 Aplicación web estática para diseñar de forma paramétrica moldes de platos de cerámica, un pomo integrado o roscado y sellos tipográficos. Incluye visor 3D, cálculo de volumen y masa de arcilla, exportación STL/3MF y un modo experimental para usar una silueta SVG como borde del plato.
 
-> El nombre del repositorio conserva exactamente `clay-dish-mold-creator`, tal como se solicitó.
-
 ![Vista de la aplicación](docs/app-preview.png)
 
 ## Abrir la aplicación

@@ -1,6 +1,6 @@
 # clay-dish-mold-creator
 
-A static web application for parametrically designing ceramic plate molds, an integrated or threaded knob, and typographic stamps. It includes a 3D viewer, clay volume and mass calculation, STL/3MF export, and an experimental mode to use an SVG silhouette as the plate border.
+A web application for parametrically designing ceramic plate molds, an integrated or threaded knob, and typographic stamps. It includes a 3D viewer, clay volume and mass calculation, STL/3MF export, and an experimental mode to use an SVG silhouette as the plate border.
 
 ![Application view](docs/app-preview.png)
 

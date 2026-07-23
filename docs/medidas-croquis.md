@@ -1,29 +1,29 @@
-# Lectura del croquis de referencia
+# Reading the reference sketch
 
-Archivo original: `docs/croquis-referencia.jpg`.
+Original file: `docs/croquis-referencia.jpg`.
 
-## Cotas utilizadas
+## Dimensions used
 
-- Diámetro exterior: 110 mm.
-- Zona central plana: 60 mm de diámetro.
-- Transición ascendente: 20 mm por lado.
-- Reborde exterior: 5 mm por lado.
-- Altura del borde: 5 mm.
-- Espesor de la lámina de arcilla: 5 mm.
-- Base inferior: 10 mm.
-- Techo superior: 5 mm.
-- Pomo superior: 23 × 23 mm y 20 mm de altura.
-- Mango del sello: 5 × 5 mm y 20 mm de altura.
-- Relieve del sello: 2 mm.
+- Outer diameter: 110 mm.
+- Flat central area: 60 mm diameter.
+- Upward transition: 20 mm per side.
+- Outer rim: 5 mm per side.
+- Edge height: 5 mm.
+- Clay sheet thickness: 5 mm.
+- Lower base: 10 mm.
+- Upper roof: 5 mm.
+- Upper knob: 23 × 23 mm and 20 mm high.
+- Stamp handle: 5 × 5 mm and 20 mm high.
+- Stamp relief: 2 mm.
 
-## Interpretaciones
+## Interpretations
 
-La cota total de 110 mm no aparece escrita de forma única, pero se obtiene de la cadena de cotas del perfil:
+The total dimension of 110 mm is not written in a single place, but it is obtained from the chain of dimensions of the profile:
 
 ```text
 60 + 20 + 20 + 5 + 5 = 110 mm
 ```
 
-El parámetro de 5 mm junto al plato se interpreta como grosor de arcilla. La cota inferior de 10 mm se usa como base inicial del molde inferior. La cara del sello se dejó en 9 × 9 × 2 mm para que sobresalga alrededor del mango de 5 × 5 mm; es completamente editable.
+The 5 mm parameter next to the plate is interpreted as clay thickness. The 10 mm lower dimension is used as the initial base of the lower mold. The stamp face was left at 9 × 9 × 2 mm so that it protrudes around the 5 × 5 mm handle; it is fully editable.
 
-Todas estas decisiones están visibles como parámetros y no quedan fijadas en el generador.
+All these decisions are visible as parameters and are not hard-coded in the generator.

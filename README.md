@@ -1,184 +1,186 @@
 # clay-dish-mold-creator
 
-Aplicación web estática para diseñar de forma paramétrica moldes de platos de cerámica, un pomo integrado o roscado y sellos tipográficos. Incluye visor 3D, cálculo de volumen y masa de arcilla, exportación STL/3MF y un modo experimental para usar una silueta SVG como borde del plato.
+A static web application for parametrically designing ceramic plate molds, an integrated or threaded knob, and typographic stamps. It includes a 3D viewer, clay volume and mass calculation, STL/3MF export, and an experimental mode to use an SVG silhouette as the plate border.
 
-![Vista de la aplicación](docs/app-preview.png)
+![Application view](docs/app-preview.png)
 
-## Abrir la aplicación
+## Open the application
 
-No necesita instalar dependencias ni compilar. Desde la carpeta del repositorio:
+No dependencies to install and no build step required. From the repository folder:
 
 ```bash
 python3 -m http.server 5173
 ```
 
-Abre `http://localhost:5173` en un navegador moderno. También puede publicarse directamente como sitio estático, por ejemplo mediante GitHub Pages.
+Open `http://localhost:5173` in a modern browser. It can also be published directly as a static site; the project is deployed on Vercel at https://clay-dish-mold-creator.vercel.app/.
 
-No conviene abrir `index.html` con doble clic: los módulos ES necesitan un servidor HTTP local. El comando anterior es suficiente.
+Do not open `index.html` by double-clicking: ES modules require a local HTTP server. The command above is sufficient.
 
-## Funcionalidad
+## Features
 
-### Geometría del plato
+### Plate geometry
 
-- Plato redondo con diámetro paramétrico de la zona central plana.
-- Plato cuadrangular con ancho, fondo y radio de esquinas.
-- Contorno SVG experimental, escalable con o sin conservación de proporción.
-- Longitud de la transición curva y del ala exterior recta.
-- Elevación del borde, grosor nominal de arcilla, adelgazamiento/redondeo del canto y espesor final del extremo.
-- Curva de perfil lineal, cosenoidal, smoothstep o potencia ajustable.
-- Compensación X/Y por contracción.
-- Vista de la sección transversal en tiempo real.
+- Round plate with a parametric diameter for the flat central area.
+- Square plate with width, depth and corner radius.
+- Experimental SVG outline, scalable with or without preserving proportions.
+- Length of the curved transition and of the straight outer rim.
+- Rim elevation, nominal clay thickness, edge thinning/rounding and final edge thickness.
+- Linear, cosine, smoothstep or adjustable-power profile curve.
+- X/Y shrinkage compensation.
+- Real-time cross-section view.
 
-### Moldes y pomo
+### Molds and knob
 
-- Molde inferior y molde superior independientes.
-- Base inferior, techo superior, margen exterior y redondeo de aristas.
-- Pomo rectangular redondeado o redondo/elíptico.
-- Pomo integrado, sin pomo o desmontable.
-- Rosca paramétrica: diámetro, paso, longitud, profundidad, holgura, entrada, mano derecha/izquierda y fondo mínimo del alojamiento.
-- El sistema acorta automáticamente la rosca si hiciera falta para conservar material en el fondo del molde superior.
+- Independent lower and upper molds.
+- Lower base, upper roof, outer margin and edge rounding.
+- Rounded rectangular or round/elliptical knob.
+- Integrated knob, no knob or detachable.
+- Parametric thread: diameter, pitch, length, depth, clearance, lead-in, left/right hand and minimum housing floor.
+- The system automatically shortens the thread when needed to preserve material in the upper mold floor.
 
-### Sellos
+### Stamps
 
-- Texto corto o carácter individual.
-- Fuente instalada en el sistema, fuente TTF/OTF cargada en la sesión o alfabeto geométrico 5×7.
-- Inversión horizontal para que la impresión en arcilla quede legible.
-- Cara, mango, radios, altura de letra, relieve, empotramiento, resolución y umbral paramétricos.
-- Exportación del sello actual o de un juego completo de caracteres.
-- Los glifos se convierten en una extrusión cerrada y apta para laminado.
+- Short text or a single character.
+- System-installed font, a session-loaded TTF/OTF font, or the 5×7 geometric alphabet.
+- Horizontal mirroring so the print on clay reads correctly.
+- Parametric face, handle, radii, letter height, relief, embedding, resolution and threshold.
+- Export of the current stamp or a full character set.
+- Glyphs are converted into a closed extrusion suitable for slicing.
 
-### Volumen y masa
+### Volume and mass
 
-La aplicación calcula el volumen cerrado del plato de arcilla a partir de la malla:
+The application computes the closed volume of the clay plate from the mesh:
 
 ```text
-masa neta [g] = volumen [cm³] × densidad [g/cm³]
-masa recomendada = masa neta × (1 + margen extra / 100)
+net mass [g] = volume [cm³] × density [g/cm³]
+recommended mass = net mass × (1 + extra margin / 100)
 ```
 
-Incluye un preajuste específico de CARIOCA Déco Clay y varios materiales genéricos, todos únicamente como orientación. Para una medida fiable, pesa una muestra de tu material, mide su volumen y usa el bloque **Calcular densidad**. La información pública de CARIOCA Déco Clay no aporta una densidad de trabajo, por lo que su valor inicial es una estimación. La humedad, formulación, aire atrapado y lote pueden cambiar mucho el resultado.
+It includes a specific CARIOCA Déco Clay preset and several generic materials, all for guidance only. For a reliable measurement, weigh a sample of your material, measure its volume and use the **Calculate density** block. Public information for CARIOCA Déco Clay does not provide a working density, so its initial value is an estimate. Moisture, formulation, trapped air and batch can significantly change the result.
 
-### Visor y exportación
+### Viewer and export
 
-- Visor 3D interactivo con órbita, zoom y vistas isométrica, superior, frontal y lateral.
-- Disposición montada, explotada o sobre bandeja de impresión.
-- Visibilidad independiente de molde inferior, plato, molde superior, pomo y sello.
-- Modo de malla, rejilla, ejes y plato translúcido.
-- Exportación individual en STL binario o 3MF.
-- Exportación de todas las piezas en un 3MF o en un ZIP con STL separados.
-- Exportación del juego de sellos en 3MF o ZIP de STL.
-- Guardado y apertura de parámetros mediante JSON.
+- Interactive 3D viewer with orbit, zoom and isometric, top, front and side views.
+- Assembled, exploded or on-print-tray layout.
+- Independent visibility of lower mold, plate, upper mold, knob and stamp.
+- Mesh mode, grid, axes and translucent plate.
+- Individual export as binary STL or 3MF.
+- Export of all parts into a single 3MF or a ZIP with separate STLs.
+- Export of the stamp set as 3MF or a ZIP of STLs.
+- Save and open parameters via JSON.
 
-## Medidas interpretadas del croquis original
+## Interpreted measurements from the original sketch
 
-El preajuste **Croquis original · Ø110 mm** parte de estas medidas:
+The **Original sketch · Ø110 mm** preset is based on these measurements:
 
-| Parámetro | Valor |
+| Parameter | Value |
 |---|---:|
-| Diámetro exterior del plato | 110 mm |
-| Zona central plana | Ø60 mm |
-| Transición curva | 20 mm por lado |
-| Ala exterior recta | 5 mm por lado |
-| Elevación del borde | 5 mm |
-| Grosor de arcilla | 5 mm |
-| Base del molde inferior | 10 mm |
-| Techo del molde superior | 5 mm |
-| Pomo | 23 × 23 × 20 mm |
-| Mango del sello | 5 × 5 × 20 mm |
-| Cara inicial del sello | 9 × 9 × 2 mm |
-| Relieve inicial | 2 mm |
+| Outer plate diameter | 110 mm |
+| Flat central area | Ø60 mm |
+| Curved transition | 20 mm per side |
+| Straight outer rim | 5 mm per side |
+| Rim elevation | 5 mm |
+| Clay thickness | 5 mm |
+| Lower mold base | 10 mm |
+| Upper mold roof | 5 mm |
+| Knob | 23 × 23 × 20 mm |
+| Stamp handle | 5 × 5 × 20 mm |
+| Initial stamp face | 9 × 9 × 2 mm |
+| Initial relief | 2 mm |
 
-La suma radial es `60 + 2 × 20 + 2 × 5 = 110 mm`. Las cotas de la cara del sello no estaban completamente definidas en el dibujo, por lo que se dejaron como parámetros editables.
+The radial sum is `60 + 2 × 20 + 2 × 5 = 110 mm`. The dimensions of the stamp face were not fully defined in the drawing, so they were left as editable parameters.
 
-## Uso recomendado
+## Recommended use
 
-1. Selecciona un preajuste y ajusta la forma y el perfil.
-2. Comprueba la sección transversal y las dimensiones exteriores calculadas.
-3. Configura el grosor del molde y el pomo.
-4. Ajusta la densidad real del material y consulta la masa recomendada.
-5. Revisa las piezas en vista explotada y después en **Bandeja de impresión**.
-6. Empieza con calidad **Borrador** o **Media** y cambia a **Alta/Ultra** únicamente para la exportación final.
-7. Exporta cada pieza y comprueba el STL/3MF en tu laminador antes de imprimir.
+1. Select a preset and adjust the shape and profile.
+2. Check the cross-section and the calculated outer dimensions.
+3. Configure the mold thickness and the knob.
+4. Adjust the real density of the material and check the recommended mass.
+5. Review the parts in exploded view and then in **Print tray**.
+6. Start with **Draft** or **Medium** quality and switch to **High/Ultra** only for the final export.
+7. Export each part and check the STL/3MF in your slicer before printing.
 
-## SVG experimental
+## Experimental SVG
 
-El importador elige el elemento geométrico de mayor superficie aparente entre `path`, `polygon`, `polyline`, `rect`, `circle` y `ellipse`.
+The importer picks the geometric element with the largest apparent area among `path`, `polygon`, `polyline`, `rect`, `circle` and `ellipse`.
 
-Para obtener mejores resultados, el SVG debe contener:
+For best results, the SVG should contain:
 
-- una sola silueta cerrada;
-- sin agujeros interiores;
-- sin autointersecciones;
-- una forma aproximadamente estrellada respecto al centro;
-- curvas convertidas en un `path` cerrado cuando el editor lo permita.
+- a single closed silhouette;
+- no interior holes;
+- no self-intersections;
+- a shape that is approximately star-shaped with respect to the center;
+- curves converted into a closed `path` when the editor allows it.
 
-Los demás elementos se ignoran. Los contornos con concavidades muy estrechas pueden necesitar simplificación porque los offsets interiores de la zona curva pueden autointersectarse. La aplicación aplica un offset radial de seguridad y muestra un aviso cuando lo detecta.
+Other elements are ignored. Contours with very narrow concavities may need simplification because the inner offsets of the curved area can self-intersect. The application applies a safe radial offset and shows a warning when it detects this.
 
-Hay un archivo de ejemplo en `examples/borde-flor.svg`.
+There is a sample file at `examples/borde-flor.svg`.
 
-## Calidad de malla
+## Mesh quality
 
-| Nivel | Uso recomendado |
+| Level | Recommended use |
 |---|---|
-| Borrador | Ajustes rápidos y equipos modestos |
-| Media | Trabajo habitual y previsualización |
-| Alta | Exportación final normal |
-| Ultra | Curvas muy suaves; archivos y cálculo más pesados |
+| Draft | Quick adjustments and modest hardware |
+| Medium | Regular work and preview |
+| High | Normal final export |
+| Ultra | Very smooth curves; heavier files and computation |
 
-El visor regenera la geometría después de cada cambio. Un contorno SVG complejo, una rosca larga o una fuente rasterizada a mucha resolución pueden aumentar notablemente el número de triángulos.
+The viewer regenerates the geometry after each change. A complex SVG contour, a long thread or a rasterized font at very high resolution can noticeably increase the number of triangles.
 
-## Fuentes personalizadas
+## Custom fonts
 
-La fuente TTF/OTF se carga únicamente en la memoria del navegador. No se sube a ningún servidor, no se incluye en el ZIP de exportación y no se incrusta en el JSON del diseño. Al volver a abrir el proyecto, carga de nuevo el archivo de fuente para reproducir exactamente el mismo sello.
+The TTF/OTF font is loaded only into the browser's memory. It is not uploaded to any server, not included in the export ZIP and not embedded in the design JSON. When you reopen the project, load the font file again to reproduce exactly the same stamp.
 
-La representación de una fuente del sistema puede cambiar entre ordenadores. Para resultados repetibles, usa la misma fuente cargada o el modo geométrico 5×7.
+The rendering of a system font may vary between computers. For repeatable results, use the same loaded font or the 5×7 geometric mode.
 
-## Estructura del repositorio
+## Repository structure
 
 ```text
 .
 ├── index.html
 ├── src/
-│   ├── geometry/       # contornos, perfiles, moldes, rosca y sellos
-│   ├── exporters.js    # STL, 3MF, ZIP y JSON
-│   ├── viewer.js       # visor Plotly 3D
-│   ├── state.js        # parámetros, preajustes y validación
-│   └── main.js         # interfaz y coordinación
-├── vendor/             # Plotly y JSZip incluidos para uso local
-├── tests/              # pruebas geométricas y de exportación
-├── examples/           # SVG y diseño de muestra
-├── docs/               # croquis, decisiones y modelo geométrico
-└── reference/          # OpenSCAD de referencia
+│   ├── geometry/       # contours, profiles, molds, thread and stamps
+│   ├── exporters.js    # STL, 3MF, ZIP and JSON
+│   ├── viewer.js       # Plotly 3D viewer
+│   ├── state.js        # parameters, presets and validation
+│   └── main.js         # interface and coordination
+├── vendor/             # Plotly and JSZip included for local use
+├── tests/              # geometry and export tests
+├── examples/           # sample SVG and design
+├── docs/               # sketches, decisions and geometric model
+└── reference/          # reference OpenSCAD
 ```
 
-## Pruebas
+## Tests
 
-Requiere Node.js para ejecutar las pruebas, pero no para usar la aplicación:
+Requires Node.js to run the tests, but not to use the application:
 
 ```bash
 npm test
 npm run check
 ```
 
-Las pruebas verifican dimensiones, volumen, preajustes, mallas cerradas, sellos, cabecera STL y estructura XML 3MF.
+The tests verify dimensions, volume, presets, closed meshes, stamps, STL header and 3MF XML structure.
 
-## Publicación en GitHub Pages
+## Deployment
 
-El flujo `.github/workflows/pages.yml` publica el repositorio como sitio estático cuando se hace `push` a `main`. En la configuración del repositorio, selecciona **GitHub Actions** como origen de Pages.
+The project is published as a static site on Vercel: https://clay-dish-mold-creator.vercel.app/. Since it is an application with no build step, it requires no build configuration: the repository root is served directly as static files. Deployments are generated automatically from the `main` branch.
 
-## Limitaciones técnicas
+To deploy your own copy, import the repository into Vercel and leave the Build Command and Output Directory fields empty (or point the Output Directory to the project root).
 
-- El modo SVG es experimental y no implementa operaciones booleanas generales ni agujeros.
-- La rosca es una aproximación triangular imprimible, no un perfil normalizado ISO de ingeniería.
-- STL no almacena unidades; la aplicación genera coordenadas en milímetros y los laminadores habituales deben interpretarlas como mm.
-- Los archivos 3MF generados contienen geometría y unidades, pero no perfiles de impresora ni parámetros del laminador.
-- El cálculo de masa es geométrico; no compensa automáticamente textura, porosidad, compresión manual o pérdida de humedad.
-- La aplicación ayuda a diseñar, pero conviene validar espesores, holguras y resistencia con una impresión de prueba.
+## Technical limitations
 
-## Privacidad y funcionamiento sin conexión
+- The SVG mode is experimental and does not implement general boolean operations or holes.
+- The thread is a printable triangular approximation, not an ISO-standard engineering profile.
+- STL does not store units; the application generates coordinates in millimeters and common slicers should interpret them as mm.
+- The generated 3MF files contain geometry and units, but no printer profiles or slicer parameters.
+- The mass calculation is geometric; it does not automatically compensate for texture, porosity, manual compression or moisture loss.
+- The application helps with the design, but it is advisable to validate thicknesses, clearances and strength with a test print.
 
-Toda la geometría se genera en el navegador. Los SVG, fuentes y JSON se leen localmente y no se envían a un servicio remoto. Plotly y JSZip están incluidos en `vendor/`, de modo que la aplicación puede funcionar sin conexión una vez descargado el repositorio.
+## Privacy and offline operation
 
-## Licencia
+All geometry is generated in the browser. SVGs, fonts and JSON are read locally and are not sent to a remote service. Plotly and JSZip are included in `vendor/`, so the application can work offline once the repository is downloaded.
 
-Código del proyecto bajo licencia MIT. Consulta `THIRD_PARTY_NOTICES.md` y `vendor/LICENSES/` para las bibliotecas incluidas.
+## License
+
+Project code is under the MIT license. See `THIRD_PARTY_NOTICES.md` and `vendor/LICENSES/` for the included libraries.

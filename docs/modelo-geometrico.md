@@ -1,36 +1,36 @@
-# Modelo geométrico
+# Geometric model
 
-## Contornos 2D
+## 2D contours
 
-La geometría parte de un contorno exterior muestreado con un número uniforme de puntos. A partir de él se calculan dos offsets interiores:
+The geometry starts from an outer contour sampled with a uniform number of points. From it, two inner offsets are computed:
 
-1. límite interior del ala exterior;
-2. límite de la zona central plana.
+1. inner boundary of the outer rim;
+2. boundary of the flat central area.
 
-En el círculo los offsets son exactos. En el cuadrangular y SVG se usa un offset poligonal con límite de inglete. Cuando aparece una autointersección se recurre a un offset radial seguro y se informa en la interfaz.
+For the circle the offsets are exact. For the square plate and the SVG outline a polygonal offset with a miter limit is used. When a self-intersection appears, a safe radial offset is used instead and the interface reports it.
 
-## Perfil vertical
+## Vertical profile
 
-La zona central permanece plana. La transición interpola entre el contorno central y el límite del ala mientras su altura sigue la función seleccionada. El ala exterior conserva la altura final.
+The central area remains flat. The transition interpolates between the central contour and the rim boundary while its height follows the selected function. The outer rim keeps the final height.
 
-La superficie inferior y superior de la arcilla se calculan alrededor de un plano medio. El espesor puede disminuir suavemente cerca del extremo para simular un canto redondeado/adelgazado.
+The lower and upper surfaces of the clay are computed around a mid plane. The thickness can decrease smoothly near the end to simulate a rounded/thinned edge.
 
-## Moldes
+## Molds
 
-- El molde inferior cierra la superficie inferior del plato contra una base plana.
-- El molde superior cierra la superficie superior contra un techo plano.
-- El plato mostrado entre ambos es una malla cerrada independiente y su volumen se usa en el cálculo de masa.
+- The lower mold closes the lower surface of the plate against a flat base.
+- The upper mold closes the upper surface against a flat roof.
+- The plate shown between them is an independent closed mesh and its volume is used in the mass calculation.
 
-Las piezas se construyen como mallas triangulares cerradas. Los tests cuentan aristas de borde y aristas no manifold en los preajustes principales.
+The parts are built as closed triangular meshes. The tests count boundary edges and non-manifold edges in the main presets.
 
-## Rosca
+## Thread
 
-La rosca se aproxima mediante una onda triangular helicoidal. El radio depende de la altura y del ángulo. La pieza macho y el alojamiento hembra comparten paso y profundidad; la hembra añade la holgura radial configurada.
+The thread is approximated by a helical triangular wave. The radius depends on the height and the angle. The male part and the female housing share the same pitch and depth; the female adds the configured radial clearance.
 
-Una rampa smoothstep reduce el relieve al principio y final de la rosca. La longitud se limita automáticamente para conservar el espesor mínimo en el fondo del alojamiento.
+A smoothstep ramp reduces the relief at the beginning and end of the thread. The length is automatically limited to preserve the minimum thickness at the bottom of the housing.
 
-## Sellos
+## Stamps
 
-El texto se convierte en una cuadrícula binaria. Cada celda activa se extruye y solo se generan paredes en el límite exterior. Las tapas comparten vértices, lo que produce una malla cerrada. Los contactos diagonales ambiguos se unen con un puente de un píxel para evitar aristas no manifold.
+The text is converted into a binary grid. Each active cell is extruded and walls are generated only at the outer boundary. The caps share vertices, producing a closed mesh. Ambiguous diagonal contacts are joined with a one-pixel bridge to avoid non-manifold edges.
 
-El relieve ocupa desde `-relieve` hasta `+empotramiento`; al exportar, toda la pieza se desplaza a Z=0 para que la cara tipográfica quede apoyada en la bandeja.
+The relief spans from `-relief` to `+embedding`; on export the whole part is shifted to Z=0 so the typographic face rests on the tray.

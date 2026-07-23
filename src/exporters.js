@@ -143,7 +143,7 @@ export async function exportParts3mf(parts, projectName) {
   downloadBlob(blob, `${sanitizeFileName(projectName)}-todas-las-piezas.3mf`);
 }
 
-export async function exportPartsStlZip(parts, projectName) {
+export async function partsToStlZipBlob(parts, projectName) {
   const JSZipClass = globalThis.JSZip;
   if (!JSZipClass) throw new Error('JSZip no está disponible.');
   const zip = new JSZipClass();
@@ -152,7 +152,11 @@ export async function exportPartsStlZip(parts, projectName) {
     const buffer = meshesToBinaryStl(meshes, part.label);
     zip.file(`${sanitizeFileName(projectName)}-${sanitizeFileName(part.id || part.label)}.stl`, buffer);
   }
-  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+}
+
+export async function exportPartsStlZip(parts, projectName) {
+  const blob = await partsToStlZipBlob(parts, projectName);
   downloadBlob(blob, `${sanitizeFileName(projectName)}-stl.zip`);
 }
 

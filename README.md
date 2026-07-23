@@ -43,9 +43,42 @@ Do not open `index.html` by double-clicking: ES modules require a local HTTP ser
 - Short text or a single character.
 - System-installed font, a session-loaded TTF/OTF font, or the 5×7 geometric alphabet.
 - Horizontal mirroring so the print on clay reads correctly.
-- Parametric face, handle, radii, letter height, relief, embedding, resolution and threshold.
+- Automatic face sizing from the cropped glyph bounds, with independent horizontal and vertical margins and configurable minimum dimensions.
+- A different effective width for every character: narrow letters such as `I` do not share the same body width as `M` or `W`, and multi-character text expands horizontally.
+- `matchFace` handles meet the complete face section. `tapered` handles grow from a configurable grip through a continuous transition limited by the maximum overhang angle.
+- `handleDown` is the default print orientation: the grip is at Z=0, the face is above the handle and the relief is on top. The legacy `glyphDown` orientation remains available.
+- Manual face and handle dimensions, radii, letter height, relief, embedding, resolution, threshold and pixel merging remain available under advanced controls.
+- Live metrics report cropped glyph size, effective face and handle sections, grip, transition, real angle, height, approximate volume and supportless status.
 - Export of the current stamp or a full character set.
 - Glyphs are converted into a closed extrusion suitable for slicing.
+
+The automatic calculation uses the rasterized or geometric glyph before choosing a face size. It crops empty rows and columns, scales the cropped height to `letterSize`, preserves its aspect ratio and then adds material margins:
+
+```text
+effective face width = max(minFaceWidth, glyph width + 2 × marginX)
+effective face depth = max(minFaceDepth, glyph depth + 2 × marginY)
+```
+
+Margins are intentionally non-zero by default so the result remains a resistant tool. In `tapered` mode, if the requested handle height is too short for the configured angle, the generated transition is lengthened and the interface reports the effective height rather than hiding an unsupported step.
+
+The stamp state added in version 2 is:
+
+```json
+{
+  "sizingMode": "auto",
+  "marginX": 0.8,
+  "marginY": 0.8,
+  "minFaceWidth": 5,
+  "minFaceDepth": 7,
+  "handleSizingMode": "matchFace",
+  "gripWidth": 5,
+  "gripDepth": 5,
+  "maxOverhangAngle": 45,
+  "printOrientation": "handleDown"
+}
+```
+
+Version 1 JSON designs are migrated explicitly. A legacy file without the new fields opens with manual face sizing, manual handle sizing and `glyphDown`, preserving its former face, handle, text, font, mirror, relief and height values.
 
 ### Volume and mass
 
@@ -131,7 +164,7 @@ The viewer regenerates the geometry after each change. A complex SVG contour, a 
 
 The TTF/OTF font is loaded only into the browser's memory. It is not uploaded to any server, not included in the export ZIP and not embedded in the design JSON. When you reopen the project, load the font file again to reproduce exactly the same stamp.
 
-The rendering of a system font may vary between computers. For repeatable results, use the same loaded font or the 5×7 geometric mode.
+System and session-loaded fonts are rasterized by the browser, so their exact bounds may vary slightly between platforms or font versions. The 5×7 mode is generated directly from a fixed binary grid, works without canvas and gives repeatable dimensions in both the browser and Node-based tests.
 
 ## Repository structure
 

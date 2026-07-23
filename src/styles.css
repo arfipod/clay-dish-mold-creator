@@ -146,6 +146,43 @@ details.control-section:not([open]) > summary::after { transform: rotate(0deg); 
   font-size: 12px; color: #425048; line-height: 1.45;
 }
 .computed-box strong { color: var(--brand); }
+.advanced-controls {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.advanced-controls > summary {
+  padding: 9px 0;
+  color: var(--brand);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 720;
+}
+.stamp-status { margin-top: 10px; }
+.stamp-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.stamp-metrics > div {
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid #dbe2da;
+  border-radius: 8px;
+  background: #f7f9f5;
+}
+.stamp-metrics span {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+}
+.stamp-metrics strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .warning-box, .error-box, .ok-box { border-radius: 10px; padding: 10px 11px; font-size: 12px; line-height: 1.42; }
 .warning-box { background: #fff6df; border: 1px solid #ecd9a2; color: var(--warning); }
 .error-box { background: #fff0ef; border: 1px solid #e8bfbb; color: var(--danger); }
@@ -214,6 +251,7 @@ details.control-section:not([open]) > summary::after { transform: rotate(0deg); 
   .field.full { grid-column: auto; }
   .viewer-toolbar { align-items: flex-start; }
   .metrics-bar { grid-template-columns: 1fr 1fr; }
+  .stamp-metrics { grid-template-columns: 1fr; }
 }
 
 .viewer-toolbar .check-line {
